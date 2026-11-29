@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -40,6 +41,12 @@ import { QuickAddStatusDialog } from "./components/QuickAddStatusDialog";
 import { CrmStatusConfigItem, DEFAULT_STATUS_FALLBACKS } from "./types/crmStatus.type";
 
 export default function WhatsAppCrmInboxPage() {
+  const { data: session } = useSession();
+  const userRole = session?.user?.role || "";
+  const isSuperAdmin = userRole === "SUPER_ADMIN";
+  const canViewMarketingDashboard =
+    isSuperAdmin || userRole === "OWNER" || userRole === "MARKETING";
+
   const { fetchApi } = useApi();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -67,6 +74,7 @@ export default function WhatsAppCrmInboxPage() {
   const [lastFetchTime, setLastFetchTime] = useState<Date | null>(null);
   const [lastFetchText, setLastFetchText] = useState<string>("Memuat...");
   const [isAutoClassifying, setIsAutoClassifying] = useState<boolean>(false);
+  const [isAutoStaging, setIsAutoStaging] = useState<boolean>(false);
   const [isScanningHistory, setIsScanningHistory] = useState<boolean>(false);
 
   // Modal & Drawer states
@@ -245,6 +253,26 @@ export default function WhatsAppCrmInboxPage() {
       toast.error(err.message || "Terjadi kesalahan saat klasifikasi");
     } finally {
       setIsAutoClassifying(false);
+    }
+  };
+
+  const handleAutoStageKeywords = async () => {
+    try {
+      setIsAutoStaging(true);
+      const res = await fetchApi("/crm/leads/auto-stage-keywords", {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.message || "Gagal menjalankan auto-stage keyword");
+      }
+      toast.success(json.message || "Auto-stage keyword selesai!");
+      setLastFetchTime(new Date());
+      fetchLeads(true);
+    } catch (err: any) {
+      toast.error(err.message || "Terjadi kesalahan saat auto-stage keyword");
+    } finally {
+      setIsAutoStaging(false);
     }
   };
 
@@ -494,63 +522,103 @@ export default function WhatsAppCrmInboxPage() {
             </Button>
           </Link>
 
-          <Link href="/super-admin/whatsapp-crm/custom-codes">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 px-2.5 text-xs text-stone-600 hover:text-stone-900 gap-1.5"
-            >
-              <Settings2 className="w-3.5 h-3.5 text-stone-500" />
-              <span>Master Kode</span>
-            </Button>
-          </Link>
+          {canViewMarketingDashboard && (
+            <Link href="/super-admin/marketing-dashboard">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2.5 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50 gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Marketing Dashboard</span>
+              </Button>
+            </Link>
+          )}
 
-          <Link href="/super-admin/whatsapp-crm/settings">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 px-2.5 text-xs text-stone-600 hover:text-stone-900 gap-1.5"
-            >
-              <Sliders className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Pengaturan CRM</span>
-            </Button>
-          </Link>
+          {isSuperAdmin && (
+            <>
+              <Link href="/super-admin/whatsapp-crm/custom-codes">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 px-2.5 text-xs text-stone-600 hover:text-stone-900 gap-1.5"
+                >
+                  <Settings2 className="w-3.5 h-3.5 text-stone-500" />
+                  <span>Master Kode</span>
+                </Button>
+              </Link>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleScanHistory}
-            disabled={isScanningHistory || isLoading}
-            className="h-8 px-2.5 text-xs text-blue-700 border-blue-200 hover:bg-blue-50 gap-1.5"
-            title="Pindai riwayat chat terdahulu untuk menemukan kode GK- / jejak web yang belum tertaut"
-          >
-            <Globe className={`w-3.5 h-3.5 ${isScanningHistory ? "animate-spin text-blue-600" : "text-blue-500"}`} />
-            <span>{isScanningHistory ? "Memindai..." : "Pindai Jejak Web"}</span>
-          </Button>
+              <Link href="/super-admin/whatsapp-crm/settings">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 px-2.5 text-xs text-stone-600 hover:text-stone-900 gap-1.5"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Pengaturan CRM</span>
+                </Button>
+              </Link>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleAutoClassify}
-            disabled={isAutoClassifying || isLoading}
-            className="h-8 px-2.5 text-xs text-purple-700 border-purple-200 hover:bg-purple-50 gap-1.5"
-            title="Klasifikasikan otomatis seluruh pesan leads berdasarkan produk & kebutuhan"
-          >
-            <Sparkles className={`w-3.5 h-3.5 ${isAutoClassifying ? "animate-spin text-purple-600" : "text-purple-500"}`} />
-            <span>{isAutoClassifying ? "Mengklasifikasi..." : "Auto-Klasifikasi"}</span>
-          </Button>
+              <Link href="/super-admin/wa-portal/live-chat">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 px-2.5 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50 gap-1.5"
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>WA Portal</span>
+                </Button>
+              </Link>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleSyncWa}
-            disabled={isSyncing}
-            className="h-8 px-2.5 text-xs gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-            title="Tarik chat terbaru dari sesi WhatsApp aktif"
-          >
-            <DownloadCloud className={`w-3.5 h-3.5 ${isSyncing ? "animate-bounce" : ""}`} />
-            <span>{isSyncing ? "Menyinkronkan..." : "Tarik Pesan WA"}</span>
-          </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleScanHistory}
+                disabled={isScanningHistory || isLoading}
+                className="h-8 px-2.5 text-xs text-blue-700 border-blue-200 hover:bg-blue-50 gap-1.5"
+                title="Pindai riwayat chat terdahulu untuk menemukan kode GK- / jejak web yang belum tertaut"
+              >
+                <Globe className={`w-3.5 h-3.5 ${isScanningHistory ? "animate-spin text-blue-600" : "text-blue-500"}`} />
+                <span>{isScanningHistory ? "Memindai..." : "Pindai Jejak Web"}</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleAutoClassify}
+                disabled={isAutoClassifying || isLoading}
+                className="h-8 px-2.5 text-xs text-purple-700 border-purple-200 hover:bg-purple-50 gap-1.5"
+                title="Klasifikasikan otomatis seluruh pesan leads berdasarkan produk & kebutuhan"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${isAutoClassifying ? "animate-spin text-purple-600" : "text-purple-500"}`} />
+                <span>{isAutoClassifying ? "Mengklasifikasi..." : "Auto-Klasifikasi"}</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleAutoStageKeywords}
+                disabled={isAutoStaging || isLoading}
+                className="h-8 px-2.5 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 gap-1.5"
+                title="Pindai pesan prospek dan geser stage otomatis berdasarkan keyword per status"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${isAutoStaging ? "animate-spin text-amber-600" : "text-amber-500"}`} />
+                <span>{isAutoStaging ? "Auto-Staging..." : "Auto-Stage Keyword"}</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleSyncWa}
+                disabled={isSyncing}
+                className="h-8 px-2.5 text-xs gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                title="Tarik chat terbaru dari sesi WhatsApp aktif"
+              >
+                <DownloadCloud className={`w-3.5 h-3.5 ${isSyncing ? "animate-bounce" : ""}`} />
+                <span>{isSyncing ? "Menyinkronkan..." : "Tarik Pesan WA"}</span>
+              </Button>
+            </>
+          )}
 
           <Button
             type="button"
@@ -633,31 +701,35 @@ export default function WhatsAppCrmInboxPage() {
                       ))}
 
                   {/* Tambah Status Baru di dalam Dropdown */}
-                  <div className="pt-1 border-t border-stone-100 p-1">
-                    <button
-                      type="button"
-                      onClick={() => setQuickAddStatusOpen(true)}
-                      className="w-full flex items-center gap-1.5 px-2 py-1 text-xs text-emerald-700 hover:bg-emerald-50 rounded font-semibold cursor-pointer transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>+ Tambah Status Baru</span>
-                    </button>
-                  </div>
+                  {isSuperAdmin && (
+                    <div className="pt-1 border-t border-stone-100 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setQuickAddStatusOpen(true)}
+                        className="w-full flex items-center gap-1.5 px-2 py-1 text-xs text-emerald-700 hover:bg-emerald-50 rounded font-semibold cursor-pointer transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>+ Tambah Status Baru</span>
+                      </button>
+                    </div>
+                  )}
                 </SelectContent>
               </Select>
             </div>
 
-            <Link href="/super-admin/whatsapp-crm/settings?tab=statuses">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 px-2.5 text-xs text-stone-600 hover:text-stone-900 border-stone-200 hover:bg-stone-50 gap-1.5 shrink-0"
-                title="Kelola & Atur Tahapan Status Prospek"
-              >
-                <Kanban className="w-3.5 h-3.5 text-emerald-600" />
-                <span className="hidden md:inline">Kelola Status</span>
-              </Button>
-            </Link>
+            {isSuperAdmin && (
+              <Link href="/super-admin/whatsapp-crm/settings?tab=statuses">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 px-2.5 text-xs text-stone-600 hover:text-stone-900 border-stone-200 hover:bg-stone-50 gap-1.5 shrink-0"
+                  title="Kelola & Atur Tahapan Status Prospek"
+                >
+                  <Kanban className="w-3.5 h-3.5 text-emerald-600" />
+                  <span className="hidden md:inline">Kelola Status</span>
+                </Button>
+              </Link>
+            )}
 
             {/* Filter Sumber Trafik / Atribusi Web */}
             <div className="w-full sm:w-44">

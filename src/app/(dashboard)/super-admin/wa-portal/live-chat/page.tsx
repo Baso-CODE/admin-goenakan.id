@@ -57,26 +57,26 @@ function WaLiveChatContent() {
       {/* Top Navigation Bar */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Link href="/super-admin/wa-portal">
+          <Link href="/super-admin/whatsapp-crm">
             <Button
               variant="outline"
               size="sm"
               className="h-8 px-2.5 text-xs text-stone-600 hover:text-stone-900 gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Kembali ke WA Portal</span>
+              <span>Kembali ke Inbox &amp; Leads</span>
             </Button>
           </Link>
         </div>
 
-        <Link href="/super-admin/wa-portal?tab=sessions">
+        <Link href="/super-admin/whatsapp-crm/settings?tab=sessions">
           <Button
             variant="ghost"
             size="sm"
             className="h-8 px-2.5 text-xs text-stone-500 hover:text-stone-800 gap-1.5"
           >
             <Settings className="w-3.5 h-3.5" />
-            <span>Kelola Sesi & Perangkat</span>
+            <span>Dashboard &amp; Sessions WA</span>
           </Button>
         </Link>
       </div>

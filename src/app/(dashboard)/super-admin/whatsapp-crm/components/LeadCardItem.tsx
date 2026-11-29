@@ -38,10 +38,11 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import React, { useState } from "react";
 import {
-  parseWhatsappClickAttribution,
+  resolveLeadSourceBadge,
   WhatsappClickAttribution,
 } from "../types/crmAttribution.type";
 import { CrmStatusConfigItem, DEFAULT_STATUS_FALLBACKS } from "../types/crmStatus.type";
+import { CrmActivityType, CrmChannelGroupType, CrmTemperatureType } from "../types/crmMarketing.type";
 import { QuickAddStatusDialog } from "./QuickAddStatusDialog";
 
 export interface CrmLeadItem {
@@ -60,6 +61,15 @@ export interface CrmLeadItem {
       name?: string | null;
       email?: string | null;
     } | null;
+  } | null;
+  clientId?: string | null;
+  client?: {
+    id: string;
+    custCode: string;
+    type: string;
+    status?: string;
+    b2b?: { companyName?: string | null; phone?: string | null } | null;
+    b2c?: { name?: string | null; phone?: string | null } | null;
   } | null;
   assignedToUserId?: string | null;
   assignedToUser?: {
@@ -90,6 +100,23 @@ export interface CrmLeadItem {
   lastMessageAt?: string | null;
   unreadCount?: number;
   labels?: string[];
+  activeCycleId?: string | null;
+  activity?: CrmActivityType | null;
+  channelGroup?: CrmChannelGroupType;
+  platform?: string | null;
+  sourceBadgeLabel?: string | null;
+  sourceBadgeColor?: string | null;
+  isAutoAttributed?: boolean;
+  utmCampaign?: string | null;
+  ctwaClid?: string | null;
+  ctwaSourceId?: string | null;
+  sourceNotes?: string | null;
+  countryCode?: string | null;
+  temperature?: CrmTemperatureType | null;
+  temperatureLocked?: boolean;
+  lostReason?: string | null;
+  lostReasonNote?: string | null;
+  productCategoryIds?: string[] | null;
   notesCount?: number;
   createdAt: string;
   updatedAt: string;
@@ -204,7 +231,7 @@ export function LeadCardItem({
   const canAssignLead = isSupervisorOrAdmin || userPermissions.includes("assign_crm_leads");
 
   const isAssigned = !!lead.assignedToUserId;
-  const isLinked = !!lead.customerProfileId;
+  const isLinked = !!(lead.customerProfileId || lead.clientId);
   const isAssignedToMe = Boolean(isAssigned && currentUserId && lead.assignedToUserId === currentUserId);
   const isAssignedToOther = Boolean(isAssigned && currentUserId && lead.assignedToUserId !== currentUserId);
 
@@ -263,6 +290,20 @@ export function LeadCardItem({
               </Badge>
             )}
 
+            {lead.client && (
+              <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 flex items-center gap-1 font-mono">
+                <Building2 className="w-2.5 h-2.5" />
+                <span>
+                  {lead.client.custCode}
+                  {lead.client.b2b?.companyName
+                    ? ` • ${lead.client.b2b.companyName}`
+                    : lead.client.b2c?.name
+                    ? ` • ${lead.client.b2c.name}`
+                    : ""}
+                </span>
+              </Badge>
+            )}
+
             {source === "WA_PUSH_NAME" && (
               <Badge variant="outline" className="text-[10px] bg-stone-100 text-stone-600 border-stone-200 font-mono">
                 ~{lead.waPushName}
@@ -281,16 +322,24 @@ export function LeadCardItem({
               </span>
             )}
 
-            {lead.whatsappClick && (() => {
-              const attr = parseWhatsappClickAttribution(lead.whatsappClick);
-              if (!attr) return null;
+            {(() => {
+              const badge = resolveLeadSourceBadge(lead);
+              if (!badge) return null;
+              const attr = badge.clickAttr;
               return (
                 <span
-                  className={`inline-flex items-center gap-1 border px-2 py-0.5 rounded text-[10px] font-semibold ${attr.badgeClass}`}
-                  title={`Halaman: ${attr.pagePath} | CTA: ${attr.ctaName}${attr.campaign ? ` | Kampanye: ${attr.campaign}` : ""}`}
+                  className={`inline-flex items-center gap-1 border px-2 py-0.5 rounded text-[10px] font-semibold ${badge.className}`}
+                  style={badge.style}
+                  title={
+                    attr
+                      ? `Halaman: ${attr.pagePath} | CTA: ${attr.ctaName}${attr.campaign ? ` | Kampanye: ${attr.campaign}` : ""}${lead.platform && lead.platform !== badge.label ? ` | Dashboard Platform: ${lead.platform}` : ""}`
+                      : lead.platform && lead.platform !== badge.label
+                      ? `Dashboard Platform: ${lead.platform}`
+                      : undefined
+                  }
                 >
                   <Globe className="w-2.5 h-2.5" />
-                  <span>{attr.platform} ({attr.code})</span>
+                  <span>{attr ? `${badge.label} (${attr.code})` : badge.label}</span>
                 </span>
               );
             })()}
@@ -302,6 +351,21 @@ export function LeadCardItem({
                 <span>{lead.notesCount} catatan</span>
               </span>
             ) : null}
+
+            {lead.temperature && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                  lead.temperature === "HOT"
+                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                    : lead.temperature === "WARM"
+                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                    : "bg-sky-50 text-sky-700 border-sky-200"
+                }`}
+              >
+                <span>{lead.temperature}</span>
+                {lead.temperatureLocked && <Lock className="w-2.5 h-2.5" />}
+              </span>
+            )}
           </div>
 
           {/* Labels & Tags Pills */}

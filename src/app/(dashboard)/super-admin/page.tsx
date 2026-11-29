@@ -4,6 +4,7 @@ import {
   ChartNoAxesCombined,
   FileText,
   LayoutDashboard,
+  Megaphone,
   PackageCheck,
   TrendingUp,
   Truck,
@@ -13,6 +14,7 @@ import {
 import SalesPerformanceDashboard from "../components/salesPerformanceDashboard";
 
 import CustomerAnalyticTab from "./components/tabs/customerAnalyticTab";
+import MarketingDashboardTab from "./components/tabs/marketingDashboardTab";
 import OpsDashboardTab from "./components/tabs/opsDashboardTab";
 import QuotationAnalyticTab from "./components/tabs/quotationAnalyticTab";
 import SalesOverviewTab from "./components/tabs/salesOverviewTab";
@@ -63,6 +65,11 @@ const dashboardTabs = [
     label: "Sales Performance",
     icon: TrendingUp,
   },
+  {
+    value: "marketing",
+    label: "Marketing Dashboard",
+    icon: Megaphone,
+  },
 ];
 
 const tabContentClass = "mt-3 sm:mt-4 w-full min-w-0 max-w-full outline-none";
@@ -80,7 +87,7 @@ export default function SuperAdminPage() {
 
         <p className="max-w-4xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
           Pantau performa penjualan, pendapatan, operasional, tren pelanggan,
-          sample, dan konversi penawaran perusahaan.
+          sample, marketing, dan konversi penawaran perusahaan.
         </p>
       </div>
 
@@ -245,6 +252,10 @@ export default function SuperAdminPage() {
         {/* SALES PERFORMANCE */}
         <TabsContent value="sales-performance" className={tabContentClass}>
           <SalesPerformanceDashboard />
+        </TabsContent>
+        {/* MARKETING DASHBOARD */}
+        <TabsContent value="marketing" className={tabContentClass}>
+          <MarketingDashboardTab />
         </TabsContent>
       </Tabs>
     </div>

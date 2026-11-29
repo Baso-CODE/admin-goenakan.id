@@ -49,6 +49,30 @@ export default function OrderDetailPage() {
   const [noteCategories, setNoteCategories] = useState<NoteCategory[]>([]);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isTogglingTest, setIsTogglingTest] = useState(false);
+
+  const handleToggleTestFlag = async () => {
+    if (!order) return;
+    const nextVal = !Boolean(order.isTest);
+    try {
+      setIsTogglingTest(true);
+      const res = await fetchApi(`/orders/${order.id}/test-flag`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isTest: nextVal }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.message || "Gagal memperbarui status Order Uji");
+      }
+      setOrder((prev) => (prev ? { ...prev, isTest: nextVal } : prev));
+      toast.success(json?.message || "Status Order Uji diperbarui");
+    } catch (err: any) {
+      toast.error(err.message || "Gagal memperbarui status Order Uji");
+    } finally {
+      setIsTogglingTest(false);
+    }
+  };
 
   // === FETCH ORDER ===
   const loadOrder = async () => {
@@ -184,6 +208,13 @@ export default function OrderDetailPage() {
                   }>
                   {order.salesCategory}
                 </Badge>
+                {order.isTest && (
+                  <Badge
+                    variant="outline"
+                    className="bg-amber-100 text-amber-800 border-amber-300 font-semibold">
+                    ORDER UJI
+                  </Badge>
+                )}
               </div>
               <p className="text-muted-foreground text-sm flex items-center gap-2 mt-1">
                 <Calendar className="h-3.5 w-3.5" />
@@ -194,7 +225,19 @@ export default function OrderDetailPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              type="button"
+              variant={order.isTest ? "secondary" : "outline"}
+              disabled={isTogglingTest}
+              onClick={handleToggleTestFlag}
+              className={
+                order.isTest
+                  ? "bg-amber-100 text-amber-900 hover:bg-amber-200 border border-amber-300"
+                  : ""
+              }>
+              {order.isTest ? "Lepas Order Uji" : "Tandai Order Uji"}
+            </Button>
             <ChangeSalesOwnerDialog documentType="order" documentId={order.id} />
             <Button variant="outline" onClick={() => window.print()}>
               <Printer className="mr-2 h-4 w-4" /> Print

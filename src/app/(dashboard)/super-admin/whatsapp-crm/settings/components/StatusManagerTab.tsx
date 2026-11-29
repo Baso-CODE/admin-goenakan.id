@@ -39,6 +39,8 @@ import {
 import React, { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CrmStatusConfigItem, PRESET_STATUS_COLORS } from "../../types/crmStatus.type";
+import { StageKeywordsInput } from "../../components/StageKeywordsInput";
+import { PipelineAutoSyncCard } from "./PipelineAutoSyncCard";
 
 interface StatusFormData {
   id?: string;
@@ -48,6 +50,7 @@ interface StatusFormData {
   isWon: boolean;
   isLost: boolean;
   isDefault: boolean;
+  keywords: string[];
 }
 
 export function StatusManagerTab() {
@@ -68,6 +71,7 @@ export function StatusManagerTab() {
     isWon: false,
     isLost: false,
     isDefault: false,
+    keywords: [],
   });
 
   // Delete State
@@ -121,6 +125,7 @@ export function StatusManagerTab() {
       isWon: false,
       isLost: false,
       isDefault: false,
+      keywords: [],
     });
     setDialogOpen(true);
   };
@@ -136,6 +141,7 @@ export function StatusManagerTab() {
       isWon: item.isWon,
       isLost: item.isLost,
       isDefault: item.isDefault,
+      keywords: Array.isArray(item.keywords) ? item.keywords : [],
     });
     setDialogOpen(true);
   };
@@ -161,6 +167,7 @@ export function StatusManagerTab() {
             isWon: formData.isWon,
             isLost: formData.isLost,
             isDefault: formData.isDefault,
+            keywords: formData.keywords,
           }),
         });
         const json = await res.json();
@@ -177,6 +184,7 @@ export function StatusManagerTab() {
             isWon: formData.isWon,
             isLost: formData.isLost,
             isDefault: formData.isDefault,
+            keywords: formData.keywords,
           }),
         });
         const json = await res.json();
@@ -324,6 +332,7 @@ export function StatusManagerTab() {
                     <TableHead className="text-xs font-semibold text-stone-600 min-w-[200px]">Nama Status & Badge</TableHead>
                     <TableHead className="text-xs font-semibold text-stone-600">Kode Key</TableHead>
                     <TableHead className="text-xs font-semibold text-stone-600">Kategori / Tipe</TableHead>
+                    <TableHead className="text-xs font-semibold text-stone-600 min-w-[180px]">Keyword Auto-Stage</TableHead>
                     <TableHead className="text-center text-xs font-semibold text-stone-600">Lead Aktif</TableHead>
                     <TableHead className="text-right text-xs font-semibold text-stone-600 pr-4">Aksi</TableHead>
                   </TableRow>
@@ -421,6 +430,29 @@ export function StatusManagerTab() {
                           </div>
                         </TableCell>
 
+                        {/* Keyword Auto-Stage */}
+                        <TableCell>
+                          {Array.isArray(item.keywords) && item.keywords.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {item.keywords.slice(0, 4).map((kw) => (
+                                <span
+                                  key={kw}
+                                  className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-50 text-amber-800 border border-amber-200"
+                                >
+                                  {kw}
+                                </span>
+                              ))}
+                              {item.keywords.length > 4 && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-stone-100 text-stone-600 border border-stone-200">
+                                  +{item.keywords.length - 4}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-stone-300">-</span>
+                          )}
+                        </TableCell>
+
                         {/* Lead Count */}
                         <TableCell className="text-center">
                           <span
@@ -471,6 +503,12 @@ export function StatusManagerTab() {
           )}
         </CardContent>
       </Card>
+
+      {/* ── Auto-Sync Pipeline ERP Mapping Card ── */}
+      <PipelineAutoSyncCard
+        statuses={statuses}
+        onStatusesUpdated={() => loadStatuses(true)}
+      />
 
       {/* ── Modal Add / Edit Status ── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -609,6 +647,19 @@ export function StatusManagerTab() {
                     Tandai status ini sebagai <strong className="text-rose-700">Batal / Gagal (Lost)</strong>
                   </Label>
                 </div>
+              </div>
+
+              {/* Keyword Auto-Stage */}
+              <div className="space-y-1.5 pt-2 border-t border-stone-100">
+                <Label htmlFor="status-keywords" className="text-xs font-semibold text-stone-700">
+                  Keyword Deteksi Otomatis (Opsional)
+                </Label>
+                <StageKeywordsInput
+                  id="status-keywords"
+                  value={formData.keywords}
+                  onChange={(keywords) => setFormData((prev) => ({ ...prev, keywords }))}
+                  disabled={isSubmitting}
+                />
               </div>
 
               {/* Preview Box */}

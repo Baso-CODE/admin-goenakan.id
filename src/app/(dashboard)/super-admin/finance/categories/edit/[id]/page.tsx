@@ -49,6 +49,8 @@ export default function EditFinanceCategoryPage() {
           type: data.type,
           description: data.description || "",
           isActive: data.isActive,
+          isMarketing: Boolean(data.isMarketing),
+          marketingPlatform: data.marketingPlatform || "",
         });
       } catch (err) {
         console.error("❌ Failed to fetch category:", err);

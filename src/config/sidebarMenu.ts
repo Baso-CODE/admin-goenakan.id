@@ -328,6 +328,11 @@ export const SIDEBAR_MENU: SidebarSection[] = [
         icon: "marketing",
         children: [
           {
+            title: "Marketing Dashboard",
+            routeUrl: "/super-admin/marketing-dashboard",
+            href: "/super-admin/marketing-dashboard",
+          },
+          {
             title: "Contact Message Client",
             routeUrl: "/super-admin/contact-messages",
           },
@@ -354,6 +359,11 @@ export const SIDEBAR_MENU: SidebarSection[] = [
             href: "/super-admin/whatsapp-crm/pipeline",
           },
           {
+            title: "Marketing Dashboard",
+            routeUrl: "/super-admin/marketing-dashboard",
+            href: "/super-admin/marketing-dashboard",
+          },
+          {
             title: "Master Kode",
             routeUrl: "/super-admin/whatsapp-crm/custom-codes",
             href: "/super-admin/whatsapp-crm/custom-codes",
@@ -363,46 +373,10 @@ export const SIDEBAR_MENU: SidebarSection[] = [
             routeUrl: "/super-admin/whatsapp-crm/settings",
             href: "/super-admin/whatsapp-crm/settings",
           },
-        ],
-      },
-    ],
-  },
-
-  {
-    title: "WA Portal",
-    groups: [
-      {
-        title: "WA Portal",
-        icon: "whatsapp",
-        children: [
           {
-            title: "Live Chat Inbox",
-            routeUrl: "/super-admin/wa-portal",
+            title: "WA Portal",
+            routeUrl: "/super-admin/wa-portal/live-chat",
             href: "/super-admin/wa-portal/live-chat",
-          },
-          {
-            title: "Dashboard & Sessions",
-            routeUrl: "/super-admin/wa-portal",
-          },
-          {
-            title: "Send Message",
-            routeUrl: "/super-admin/wa-portal",
-            href: "/super-admin/wa-portal?tab=send",
-          },
-          {
-            title: "Scheduled Messages",
-            routeUrl: "/super-admin/wa-portal",
-            href: "/super-admin/wa-portal?tab=schedule",
-          },
-          {
-            title: "Message Logs & Audit",
-            routeUrl: "/super-admin/wa-portal",
-            href: "/super-admin/wa-portal?tab=logs",
-          },
-          {
-            title: "Webhooks",
-            routeUrl: "/super-admin/wa-portal",
-            href: "/super-admin/wa-portal?tab=webhooks",
           },
         ],
       },
