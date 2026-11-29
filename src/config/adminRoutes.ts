@@ -34,6 +34,15 @@ export const ADMIN_ROUTES: AdminRoute[] = [
     section: "Dashboard",
     group: "Dashboard",
   },
+  {
+    title: "Marketing Dashboard",
+    url: "/super-admin/marketing-dashboard",
+    permission: "read_analytics",
+    allowedRoles: ["SUPER_ADMIN", "OWNER", "MARKETING"],
+    defaultPriority: 3,
+    section: "Dashboard",
+    group: "Dashboard",
+  },
 
   // ORDER MANAGEMENT
   {
@@ -464,7 +473,7 @@ export const ADMIN_ROUTES: AdminRoute[] = [
   {
     title: "WhatsApp CRM - Master Kode",
     url: "/super-admin/whatsapp-crm/custom-codes",
-    permission: "manage_whatsapp_crm",
+    superAdminOnly: true,
     defaultPriority: 342,
     section: "WhatsApp CRM",
     group: "WhatsApp CRM",
@@ -472,26 +481,26 @@ export const ADMIN_ROUTES: AdminRoute[] = [
   {
     title: "WhatsApp CRM - Pengaturan CRM",
     url: "/super-admin/whatsapp-crm/settings",
-    permission: "manage_whatsapp_crm",
+    superAdminOnly: true,
     defaultPriority: 343,
     section: "WhatsApp CRM",
     group: "WhatsApp CRM",
   },
 
-  // WA PORTAL
+  // WA PORTAL (Consolidated under WhatsApp CRM, Super Admin only)
   {
-    title: "Live Chat Inbox",
+    title: "WhatsApp CRM - WA Portal (Live Chat)",
     url: "/super-admin/wa-portal/live-chat",
     superAdminOnly: true,
-    section: "WA Portal",
-    group: "WA Portal",
+    section: "WhatsApp CRM",
+    group: "WhatsApp CRM",
   },
   {
-    title: "Dashboard & Sessions",
+    title: "WhatsApp CRM - Dashboard & Sessions",
     url: "/super-admin/wa-portal",
     superAdminOnly: true,
-    section: "WA Portal",
-    group: "WA Portal",
+    section: "WhatsApp CRM",
+    group: "WhatsApp CRM",
   },
 
   {

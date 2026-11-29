@@ -34,6 +34,19 @@ import {
   Tag,
 } from "lucide-react";
 
+const MARKETING_PLATFORM_OPTIONS = [
+  "Google Ads",
+  "Meta Ads",
+  "TikTok Ads",
+  "Instagram",
+  "Facebook",
+  "TikTok",
+  "LinkedIn",
+  "Event / Exhibition",
+  "Referral by Person",
+  "Other",
+] as const;
+
 // === SCHEMA VALIDASI ===
 const financeCategorySchema = z.object({
   name: z
@@ -49,6 +62,8 @@ const financeCategorySchema = z.object({
   }),
   description: z.string().optional(),
   isActive: z.boolean(),
+  isMarketing: z.boolean(),
+  marketingPlatform: z.string().optional(),
 });
 
 export type FinanceCategoryFormValues = z.infer<typeof financeCategorySchema>;
@@ -72,6 +87,8 @@ export default function FinanceCategoryForm({
       type: initialData?.type || "EXPENSE",
       description: initialData?.description || "",
       isActive: initialData?.isActive ?? true,
+      isMarketing: initialData?.isMarketing ?? false,
+      marketingPlatform: initialData?.marketingPlatform || "",
     },
   });
 
@@ -82,6 +99,8 @@ export default function FinanceCategoryForm({
         type: initialData.type || "EXPENSE",
         description: initialData.description || "",
         isActive: initialData.isActive ?? true,
+        isMarketing: initialData.isMarketing ?? false,
+        marketingPlatform: initialData.marketingPlatform || "",
       });
     }
   }, [initialData, form]);
@@ -209,6 +228,69 @@ export default function FinanceCategoryForm({
                   </FormItem>
                 )}
               />
+
+              {form.watch("type") === "EXPENSE" && (
+                <>
+                  <FormField
+                    control={form.control}
+                    name="isMarketing"
+                    render={({ field }) => (
+                      <FormItem className="md:col-span-2 flex flex-row items-center gap-3 p-3 border rounded-lg bg-amber-50/40">
+                        <FormControl>
+                          <Checkbox
+                            checked={field.value}
+                            onCheckedChange={(checked) => {
+                              field.onChange(Boolean(checked));
+                              if (!checked) {
+                                form.setValue("marketingPlatform", "");
+                              }
+                            }}
+                            disabled={isLoading || isSubmitting}
+                          />
+                        </FormControl>
+                        <div className="space-y-0.5 cursor-pointer">
+                          <FormLabel className="text-sm font-medium cursor-pointer">
+                            Termasuk Biaya Marketing (Marketing Spend Dashboard)
+                          </FormLabel>
+                          <p className="text-[11px] text-muted-foreground">
+                            Transaksi pada kategori ini akan dihitung sebagai Marketing Spend di Dashboard Marketing.
+                          </p>
+                        </div>
+                      </FormItem>
+                    )}
+                  />
+
+                  {form.watch("isMarketing") && (
+                    <FormField
+                      control={form.control}
+                      name="marketingPlatform"
+                      render={({ field }) => (
+                        <FormItem className="md:col-span-2">
+                          <FormLabel>Platform Marketing Terkait (Opsional)</FormLabel>
+                          <Select
+                            disabled={isLoading || isSubmitting}
+                            onValueChange={field.onChange}
+                            value={field.value || ""}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Pilih platform (cth: Event / Exhibition, Meta Ads)" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {MARKETING_PLATFORM_OPTIONS.map((platform) => (
+                                <SelectItem key={platform} value={platform}>
+                                  {platform}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                </>
+              )}
             </div>
 
             {/* === SUBMIT BUTTON === */}

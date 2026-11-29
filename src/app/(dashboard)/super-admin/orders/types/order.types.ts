@@ -40,6 +40,7 @@ export interface OrderDetail {
   status: "PENDING" | "PROCESSING" | "SHIPPED" | "COMPLETED" | "CANCELLED";
   dateOrder: string;
   salesCategory: "SALES" | "SAMPLE";
+  isTest?: boolean;
   shippingAddress: string;
   totalAmount: number;
   currencyCode: string;

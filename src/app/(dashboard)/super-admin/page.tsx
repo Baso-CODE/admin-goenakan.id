@@ -2,6 +2,7 @@ import SalesPerformanceDashboard from "../components/salesPerformanceDashboard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import CustomerAnalyticTab from "./components/tabs/customerAnalyticTab";
+import MarketingDashboardTab from "./components/tabs/marketingDashboardTab";
 import OpsDashboardTab from "./components/tabs/opsDashboardTab";
 import QuotationAnalyticTab from "./components/tabs/quotationAnalyticTab";
 import SalesOverviewTab from "./components/tabs/salesOverviewTab";
@@ -39,6 +40,7 @@ export default function SuperAdminPage() {
 
             <TabsTrigger value="quotation">Quotation</TabsTrigger>
             <TabsTrigger value="sales-performance">Sales Performance</TabsTrigger>
+            <TabsTrigger value="marketing">Marketing Dashboard</TabsTrigger>
           </TabsList>
         </div>
 
@@ -68,6 +70,9 @@ export default function SuperAdminPage() {
         </TabsContent>
         <TabsContent value="sales-performance" className="outline-none">
           <SalesPerformanceDashboard />
+        </TabsContent>
+        <TabsContent value="marketing" className="outline-none">
+          <MarketingDashboardTab />
         </TabsContent>
       </Tabs>
     </div>

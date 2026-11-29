@@ -77,7 +77,11 @@ import { EmojiStyle, Theme, type EmojiClickData } from "emoji-picker-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CrmLeadItem } from "./LeadCardItem";
-import { parseWhatsappClickAttribution } from "../types/crmAttribution.type";
+import { CrmMarketingQualificationCard } from "./CrmMarketingQualificationCard";
+import {
+  parseWhatsappClickAttribution,
+  resolveLeadSourceBadge,
+} from "../types/crmAttribution.type";
 import { CrmStatusConfigItem, DEFAULT_STATUS_FALLBACKS } from "../types/crmStatus.type";
 import { CrmLabelConfigItem } from "../types/crmLabel.type";
 import { CrmMessageTemplateItem } from "../types/crmTemplate.type";
@@ -2147,6 +2151,7 @@ export function CrmChatDrawer({
               {lead.whatsappClick && (() => {
                 const attr = parseWhatsappClickAttribution(lead.whatsappClick);
                 if (!attr) return null;
+                const badge = resolveLeadSourceBadge(lead);
 
                 return (
                   <div className="p-3 bg-stone-50 border border-stone-200/90 rounded-lg space-y-2 mt-2">
@@ -2155,8 +2160,12 @@ export function CrmChatDrawer({
                         <Globe className="w-3.5 h-3.5" />
                         <span>Atribusi Iklan & Jejak Web ({attr.code})</span>
                       </div>
-                      <Badge variant="outline" className={`text-[10px] font-semibold ${attr.badgeClass}`}>
-                        {attr.platform}
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] font-semibold ${badge?.className || attr.badgeClass}`}
+                        style={badge?.style}
+                      >
+                        {badge?.label || attr.platform}
                       </Badge>
                     </div>
 
@@ -2328,6 +2337,9 @@ export function CrmChatDrawer({
                 </Popover>
               </div>
             </div>
+
+            {/* Marketing Qualification, Source Attribution, & Cycle History */}
+            <CrmMarketingQualificationCard lead={lead} onLeadUpdated={onLeadUpdated} />
 
             {/* Customer ERP Summary */}
             {lead.customerProfile ? (

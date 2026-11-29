@@ -22,9 +22,11 @@ import {
   Clock,
   DownloadCloud,
   Filter,
+  Globe,
   Inbox,
   Kanban,
   Loader2,
+  MessageSquare,
   MessageSquareText,
   Save,
   ShieldAlert,
@@ -42,6 +44,8 @@ import { toast } from "sonner";
 import { StatusManagerTab } from "./components/StatusManagerTab";
 import { LabelManagerTab } from "./components/LabelManagerTab";
 import { TemplateManagerTab } from "./components/TemplateManagerTab";
+import { AttributionRuleManagerTab } from "./components/AttributionRuleManagerTab";
+import { WaDashboardSessionsTab } from "./components/WaDashboardSessionsTab";
 
 interface WaSessionItem {
   id: string;
@@ -71,7 +75,13 @@ function SettingsContent() {
 
   const [activeTab, setActiveTab] = useState<string>(() => {
     const tab = searchParams.get("tab");
-    return tab === "statuses" || tab === "labels" || tab === "templates" ? tab : "ingestion";
+    return tab === "statuses" ||
+      tab === "labels" ||
+      tab === "templates" ||
+      tab === "attribution" ||
+      tab === "sessions"
+      ? tab
+      : "ingestion";
   });
 
   useEffect(() => {
@@ -80,6 +90,8 @@ function SettingsContent() {
       tabParam === "statuses" ||
       tabParam === "labels" ||
       tabParam === "templates" ||
+      tabParam === "attribution" ||
+      tabParam === "sessions" ||
       tabParam === "ingestion"
     ) {
       setActiveTab(tabParam);
@@ -287,6 +299,12 @@ function SettingsContent() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Link href="/super-admin/wa-portal/live-chat">
+            <Button variant="outline" size="sm" className="h-8 px-3 text-xs gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50">
+              <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+              <span>WA Portal (Live Chat)</span>
+            </Button>
+          </Link>
           <Link href="/super-admin/whatsapp-crm">
             <Button variant="outline" size="sm" className="h-8 px-3 text-xs gap-1.5">
               <Inbox className="w-3.5 h-3.5 text-stone-500" />
@@ -314,6 +332,14 @@ function SettingsContent() {
           <TabsTrigger value="templates" className="text-xs px-4 gap-2 flex-1 sm:flex-none">
             <MessageSquareText className="w-3.5 h-3.5" />
             <span>Template Pesan (Quick Reply)</span>
+          </TabsTrigger>
+          <TabsTrigger value="attribution" className="text-xs px-4 gap-2 flex-1 sm:flex-none">
+            <Globe className="w-3.5 h-3.5" />
+            <span>Master Sumber &amp; Badge</span>
+          </TabsTrigger>
+          <TabsTrigger value="sessions" className="text-xs px-4 gap-2 flex-1 sm:flex-none">
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>Dashboard &amp; Sessions WA</span>
           </TabsTrigger>
         </TabsList>
 
@@ -676,6 +702,12 @@ function SettingsContent() {
 
         <TabsContent value="templates" className="space-y-6 m-0">
           <TemplateManagerTab />
+        </TabsContent>
+        <TabsContent value="attribution" className="space-y-6 m-0">
+          <AttributionRuleManagerTab />
+        </TabsContent>
+        <TabsContent value="sessions" className="space-y-6 m-0">
+          <WaDashboardSessionsTab onSessionsChanged={loadInitialData} />
         </TabsContent>
       </Tabs>
     </div>

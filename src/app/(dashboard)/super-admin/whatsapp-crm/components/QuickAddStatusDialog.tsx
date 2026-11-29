@@ -17,6 +17,7 @@ import { Kanban, Loader2, Sparkles } from "lucide-react";
 import React, { useState } from "react";
 import { toast } from "sonner";
 import { CrmStatusConfigItem, PRESET_STATUS_COLORS } from "../types/crmStatus.type";
+import { StageKeywordsInput } from "./StageKeywordsInput";
 
 interface QuickAddStatusDialogProps {
   open: boolean;
@@ -39,6 +40,7 @@ export function QuickAddStatusDialog({
   const [color, setColor] = useState("#2563eb");
   const [isWon, setIsWon] = useState(false);
   const [isLost, setIsLost] = useState(false);
+  const [keywords, setKeywords] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Auto-generate key helper
@@ -70,6 +72,7 @@ export function QuickAddStatusDialog({
           color,
           isWon,
           isLost,
+          keywords,
         }),
       });
 
@@ -90,6 +93,7 @@ export function QuickAddStatusDialog({
       setColor("#2563eb");
       setIsWon(false);
       setIsLost(false);
+      setKeywords([]);
       onOpenChange(false);
 
       // Notify caller
@@ -234,6 +238,19 @@ export function QuickAddStatusDialog({
                 Tandai sebagai Batal / Lost
               </Label>
             </div>
+          </div>
+
+          {/* Keyword Auto-Stage */}
+          <div className="space-y-1.5 pt-2 border-t border-stone-100">
+            <Label htmlFor="quick-status-keywords" className="text-xs font-semibold text-stone-700">
+              Keyword Auto-Stage (Opsional)
+            </Label>
+            <StageKeywordsInput
+              id="quick-status-keywords"
+              value={keywords}
+              onChange={setKeywords}
+              disabled={isSubmitting}
+            />
           </div>
 
           {/* Pratinjau Badge */}

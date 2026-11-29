@@ -7,6 +7,7 @@ export interface CrmStatusConfigItem {
   isDefault: boolean;
   isWon: boolean;
   isLost: boolean;
+  keywords?: string[];
   createdAt?: string;
   updatedAt?: string;
   _count?: {
