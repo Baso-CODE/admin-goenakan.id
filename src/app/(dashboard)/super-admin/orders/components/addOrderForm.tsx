@@ -71,6 +71,10 @@ import PurchaseChannelForm, {
 } from "../../purchase-channel/components/formPurchaseChannel";
 import { OrderFormValues, orderSchema } from "../order-schema";
 import {
+  AttributeSelections,
+  createOrderVariantSelector,
+} from "../order-variant";
+import {
   Currency,
   Product,
   PurchaseChannel,
@@ -280,62 +284,50 @@ export default function AddOrderForm() {
           );
         }
 
-        const selectedAttributes = item.selectedAttributes || {};
+        const selectedAttributes: AttributeSelections =
+          item.selectedAttributes || {};
 
-        const productVariants = selectedProduct.productVariants || [];
+        const selector = createOrderVariantSelector(selectedProduct);
 
-        // ==================================================
-        // VALIDASI VARIANT ID YANG SUDAH TERPILIH
-        // ==================================================
+        // ==========================================
+        // VALIDATE ATTRIBUTE COMBINATION
+        // ==========================================
+        const selectionError = selector.validateSelections(selectedAttributes);
+
+        if (selectionError) {
+          throw new Error(
+            `Baris ${rowNumber} (${selectedProduct.name}): ${selectionError}`,
+          );
+        }
+
+        // ==========================================
+        // RESOLVE FINAL VARIANT
+        // ==========================================
+        const matchedVariant = selector.resolveVariant(selectedAttributes);
+
         let variantId =
           typeof item.variantId === "string" ? item.variantId.trim() : "";
 
-        if (variantId) {
-          const validVariant = productVariants.find(
+        if (selector.hasVariantAttributes) {
+          if (!matchedVariant) {
+            throw new Error(
+              `Baris ${rowNumber} (${selectedProduct.name}): Kombinasi varian tidak tersedia.`,
+            );
+          }
+
+          // Variant ID selalu mengikuti atribut terbaru.
+          variantId = matchedVariant.id;
+        } else if (variantId) {
+          const variantExists = selectedProduct.productVariants?.some(
             (variant) => variant.id === variantId,
           );
 
-          if (!validVariant) {
+          if (!variantExists) {
             throw new Error(
-              `Baris ${rowNumber} (${selectedProduct.name}): Varian tidak terdaftar pada produk tersebut.`,
+              `Baris ${rowNumber} (${selectedProduct.name}): Varian tidak valid.`,
             );
           }
         }
-
-        // ==================================================
-        // AUTO-RESOLVE VARIAN DARI ATRIBUT FISIK
-        // ==================================================
-        const physicalAttributeIds = new Set(
-          (selectedProduct.availableAttributes || [])
-            .filter((attribute) => attribute.isCustom !== true)
-            .map((attribute) => attribute.attributeId),
-        );
-
-        const selectedPhysicalValues = Object.entries(selectedAttributes)
-          .filter(([attributeId]) => physicalAttributeIds.has(attributeId))
-          .map(([, value]) => value);
-
-        // Hanya mencari varian saat ada atribut fisik
-        // dan belum ada variantId yang valid.
-        if (!variantId && selectedPhysicalValues.length > 0) {
-          const matchingVariants = productVariants.filter((variant) => {
-            const combinationIds = variant.combinationIds || [];
-
-            return (
-              combinationIds.length === selectedPhysicalValues.length &&
-              combinationIds.every((valueId) =>
-                selectedPhysicalValues.includes(valueId),
-              )
-            );
-          });
-
-          // Jangan memilih varian secara acak.
-          // Auto-resolve hanya jika tepat satu yang cocok.
-          if (matchingVariants.length === 1) {
-            variantId = matchingVariants[0].id;
-          }
-        }
-
         // ==================================================
         // ATURAN MANUAL ORDER
         // ==================================================
@@ -1334,6 +1326,16 @@ export default function AddOrderForm() {
                   const selectedProduct = products.find(
                     (p) => p.id === currentProductId,
                   );
+                  const variantSelector = selectedProduct
+                    ? createOrderVariantSelector(selectedProduct)
+                    : null;
+
+                  const currentSelectedAttrs: AttributeSelections =
+                    watch(`products.${index}.selectedAttributes`) || {};
+
+                  const resolvedVariant =
+                    variantSelector?.resolveVariant(currentSelectedAttrs) ||
+                    null;
                   const subtotal =
                     (watch(`products.${index}.price`) || 0) * currentQty;
 
@@ -1357,28 +1359,12 @@ export default function AddOrderForm() {
 
                     let baseProductPrice = Number(prod.basePrice || 0);
 
-                    // Cocokkan hanya atribut fisik, bukan atribut custom.
-                    const nonCustomAttrs = Object.fromEntries(
-                      Object.entries(selectedAttrs || {}).filter(([key]) => {
-                        const attribute = prod.availableAttributes?.find(
-                          (a) => a.attributeId === key,
-                        );
-
-                        return attribute?.isCustom !== true;
-                      }),
-                    );
-
-                    const selectedVariantValues = Object.values(nonCustomAttrs);
-
-                    const matchedVariant = prod.productVariants?.find(
-                      (variant) =>
-                        Array.isArray(variant.combinationIds) &&
-                        variant.combinationIds.length ===
-                          selectedVariantValues.length &&
-                        variant.combinationIds.every((id) =>
-                          selectedVariantValues.includes(id),
-                        ),
-                    );
+                    // Gunakan pencocokan varian yang sama
+                    // dengan selector atribut produk.
+                    const matchedVariant =
+                      createOrderVariantSelector(prod).resolveVariant(
+                        selectedAttrs,
+                      );
 
                     if (matchedVariant && Number(matchedVariant.price) > 0) {
                       baseProductPrice = Number(matchedVariant.price);
@@ -1732,163 +1718,213 @@ export default function AddOrderForm() {
                       </div>
 
                       {/*  AREA FULL-WIDTH: DYNAMIC ATTRIBUTE SELECTION (BERURUTAN/STACK) */}
-                      {selectedProduct?.availableAttributes &&
-                        selectedProduct.availableAttributes.length > 0 && (
+
+                      {/* ==========================================
+    DYNAMIC PRODUCT VARIANT SELECTION
+========================================== */}
+                      {selectedProduct &&
+                        variantSelector &&
+                        selectedProduct.availableAttributes?.length > 0 && (
                           <div className="px-4 pb-4">
-                            <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 shadow-inner">
-                              <p className="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2">
-                                <Layers className="w-4 h-4 text-blue-500" />{" "}
-                                Pilih Varian Produk:
-                              </p>
+                            <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+                              {/* SECTION HEADER */}
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="flex items-start gap-2.5">
+                                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white">
+                                    <Layers className="size-4 text-[#975a3e]" />
+                                  </div>
 
-                              <div className="flex flex-col space-y-4">
+                                  <div>
+                                    <p className="text-sm font-semibold text-slate-800">
+                                      Pilih Varian Produk
+                                    </p>
+
+                                    <p className="mt-0.5 text-xs text-slate-500">
+                                      Pilihan atribut mengikuti kombinasi produk
+                                      yang tersedia.
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {resolvedVariant && (
+                                  <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700">
+                                    <Check className="size-3.5" />
+                                    Varian valid
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* ATTRIBUTE GROUPS */}
+                              <div className="space-y-3">
                                 {selectedProduct.availableAttributes.map(
-                                  (attr: any, attrIdx: number) => {
-                                    const isCustomAttr = attr.isCustom === true;
+                                  (attr, attrIdx) => {
+                                    const isVariantAttribute =
+                                      variantSelector.isVariantAttribute(
+                                        attr.attributeId,
+                                      );
 
-                                    const currentSelectedAttrs =
-                                      watch(
-                                        `products.${index}.selectedAttributes`,
-                                      ) || {};
                                     const selectedValue =
                                       currentSelectedAttrs[attr.attributeId];
+
+                                    const availableCount = attr.values.filter(
+                                      (value) =>
+                                        variantSelector.isOptionAvailable(
+                                          attr.attributeId,
+                                          value.valueId,
+                                          currentSelectedAttrs,
+                                        ),
+                                    ).length;
+
+                                    const selectedOption = attr.values.find(
+                                      (value) =>
+                                        value.valueId === selectedValue,
+                                    );
 
                                     return (
                                       <div
                                         key={attr.attributeId}
-                                        className="flex flex-col space-y-2 bg-white p-3 rounded-md border border-slate-200 shadow-sm">
-                                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                                          Atribut #{attrIdx + 1}:{" "}
-                                          {attr.attributeName}{" "}
-                                          {isCustomAttr && (
-                                            <span className="text-purple-600 font-normal">
-                                              (Bebas)
+                                        className="space-y-3 rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
+                                        {/* ATTRIBUTE HEADER */}
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <div>
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                                              Atribut #{attrIdx + 1}:{" "}
+                                              {attr.attributeName}
+                                            </p>
+
+                                            <p className="mt-1 text-[11px] text-slate-400">
+                                              {isVariantAttribute
+                                                ? `${availableCount} dari ${attr.values.length} pilihan tersedia`
+                                                : "Atribut tambahan · Pilihan bebas"}
+                                            </p>
+                                          </div>
+
+                                          {selectedOption && (
+                                            <span className="rounded-md bg-stone-100 px-2 py-1 text-[11px] font-medium text-stone-600">
+                                              {selectedOption.value
+                                                .split("|")[0]
+                                                .trim()}
                                             </span>
                                           )}
-                                        </label>
+                                        </div>
 
+                                        {/* AVAILABLE OPTIONS */}
                                         <div className="flex flex-wrap gap-2">
-                                          {attr.values.map((val: any) => {
+                                          {attr.values.map((val) => {
                                             const isSelected =
                                               selectedValue === val.valueId;
 
+                                            const isAvailable =
+                                              variantSelector.isOptionAvailable(
+                                                attr.attributeId,
+                                                val.valueId,
+                                                currentSelectedAttrs,
+                                              );
+
+                                            const optionLabel = val.value
+                                              .split("|")[0]
+                                              .trim();
+
+                                            const priceModifier = Number(
+                                              val.priceModifier || 0,
+                                            );
+
                                             return (
                                               <button
-                                                type="button"
                                                 key={val.valueId}
-                                                // onClick sudah dimodifikasi untuk toggle dan clear!
+                                                type="button"
+                                                disabled={!isAvailable}
+                                                aria-pressed={isSelected}
+                                                title={
+                                                  !isAvailable
+                                                    ? "Kombinasi ini tidak tersedia"
+                                                    : optionLabel
+                                                }
                                                 onClick={() => {
-                                                  // Buat salinan atribut saat ini
-                                                  const newAttrs: Record<
-                                                    string,
-                                                    string
-                                                  > = {
-                                                    ...currentSelectedAttrs,
-                                                  };
+                                                  if (!isAvailable) return;
 
-                                                  if (isSelected) {
-                                                    //  FITUR TOGGLE: Jika sudah terpilih, maka batalkan pilihannya (Hapus)
-                                                    delete newAttrs[
-                                                      attr.attributeId
-                                                    ];
-                                                  } else {
-                                                    //  FITUR TOGGLE: Jika belum terpilih, pilih ini
-                                                    newAttrs[attr.attributeId] =
-                                                      val.valueId;
-                                                  }
+                                                  // Ambil state terbaru dari form.
+                                                  const latestSelections =
+                                                    form.getValues(
+                                                      `products.${index}.selectedAttributes`,
+                                                    ) || {};
 
-                                                  // (Opsional UX): Hapus atribut turunan di bawahnya agar kombinasi tetap bersih
-                                                  selectedProduct.availableAttributes
-                                                    .slice(attrIdx + 1)
-                                                    .forEach(
-                                                      (nextAttr: any) => {
-                                                        delete newAttrs[
-                                                          nextAttr.attributeId
-                                                        ];
-                                                      },
+                                                  const newAttrs =
+                                                    variantSelector.toggleAttribute(
+                                                      attr.attributeId,
+                                                      val.valueId,
+                                                      latestSelections,
+                                                    );
+
+                                                  const matchedVariant =
+                                                    variantSelector.resolveVariant(
+                                                      newAttrs,
                                                     );
 
                                                   form.setValue(
                                                     `products.${index}.selectedAttributes`,
                                                     newAttrs,
+                                                    {
+                                                      shouldDirty: true,
+                                                      shouldValidate: true,
+                                                    },
                                                   );
-
-                                                  // Cek & Set Variant ID hanya dari atribut yang BUKAN custom
-                                                  const nonCustomAttrsObj =
-                                                    Object.fromEntries(
-                                                      Object.entries(
-                                                        newAttrs,
-                                                      ).filter(([key]) => {
-                                                        const foundAttr =
-                                                          selectedProduct.availableAttributes.find(
-                                                            (a: any) =>
-                                                              a.attributeId ===
-                                                              key,
-                                                          );
-                                                        return (
-                                                          foundAttr?.isCustom !==
-                                                          true
-                                                        );
-                                                      }),
-                                                    );
-
-                                                  const nonCustomVals =
-                                                    Object.values(
-                                                      nonCustomAttrsObj,
-                                                    );
-
-                                                  const matchedVariant =
-                                                    selectedProduct.productVariants?.find(
-                                                      (v: any) =>
-                                                        v.combinationIds
-                                                          .length ===
-                                                          nonCustomVals.length &&
-                                                        v.combinationIds.every(
-                                                          (id: string) =>
-                                                            nonCustomVals.includes(
-                                                              id,
-                                                            ),
-                                                        ),
-                                                    );
 
                                                   form.setValue(
                                                     `products.${index}.variantId`,
                                                     matchedVariant?.id || "",
+                                                    {
+                                                      shouldDirty: true,
+                                                      shouldValidate: true,
+                                                    },
                                                   );
 
-                                                  // Hitung harga (Base + Modifier) dan auto-convert currency
-                                                  updateCalculatedPrice(
+                                                  void updateCalculatedPrice(
                                                     index,
                                                     selectedProduct,
                                                     newAttrs,
-                                                    currentQty,
+                                                    form.getValues(
+                                                      `products.${index}.quantity`,
+                                                    ) || 1,
                                                   );
                                                 }}
-                                                // Tampilan diperbarui agar tidak ada efek abu-abu disabled
                                                 className={cn(
-                                                  "relative px-4 py-2 rounded-md text-sm font-medium transition-all duration-200",
-                                                  isSelected
-                                                    ? "bg-blue-600 text-white shadow-md border-transparent"
-                                                    : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:border-blue-400",
+                                                  "inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-md border px-3 py-2",
+                                                  "text-left text-xs font-medium leading-relaxed transition-colors sm:text-sm",
+                                                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#975a3e]/30",
+
+                                                  !isAvailable
+                                                    ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400 opacity-60"
+                                                    : isSelected
+                                                      ? "cursor-pointer border-[#975a3e] bg-[#975a3e] text-white shadow-sm"
+                                                      : "cursor-pointer border-slate-200 bg-white text-slate-700 hover:border-[#975a3e]/50 hover:bg-stone-50",
                                                 )}>
-                                                {typeof val.value === "string"
-                                                  ? val.value
-                                                      .split("|")[0]
-                                                      .trim()
-                                                  : val.value}
-                                                {Number(val.priceModifier) >
-                                                  0 && (
+                                                {isSelected && (
+                                                  <Check className="size-3.5 shrink-0" />
+                                                )}
+
+                                                <span
+                                                  className={cn(
+                                                    !isAvailable &&
+                                                      "line-through",
+                                                  )}>
+                                                  {optionLabel}
+                                                </span>
+
+                                                {priceModifier > 0 && (
                                                   <span
                                                     className={cn(
-                                                      "ml-1.5 text-[10px] font-semibold",
-                                                      isSelected
-                                                        ? "text-blue-200"
-                                                        : "text-emerald-600",
+                                                      "shrink-0 text-[10px] font-semibold",
+                                                      !isAvailable
+                                                        ? "text-slate-400"
+                                                        : isSelected
+                                                          ? "text-white/80"
+                                                          : "text-emerald-600",
                                                     )}>
                                                     (+
-                                                    {Number(
-                                                      val.priceModifier,
-                                                    ).toLocaleString("id-ID")}
+                                                    {priceModifier.toLocaleString(
+                                                      "id-ID",
+                                                    )}
                                                     )
                                                   </span>
                                                 )}
@@ -1901,6 +1937,49 @@ export default function AddOrderForm() {
                                   },
                                 )}
                               </div>
+
+                              {/* VARIANT SELECTION SUMMARY */}
+                              {variantSelector.hasVariantAttributes && (
+                                <div
+                                  className={cn(
+                                    "flex items-start gap-3 rounded-lg border p-3",
+                                    resolvedVariant
+                                      ? "border-emerald-200 bg-emerald-50"
+                                      : "border-amber-200 bg-amber-50",
+                                  )}>
+                                  {resolvedVariant ? (
+                                    <>
+                                      <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+
+                                      <div className="min-w-0 space-y-1">
+                                        <p className="text-xs font-semibold text-emerald-800">
+                                          Kombinasi produk tersedia
+                                        </p>
+
+                                        <p className="break-words text-xs text-emerald-700">
+                                          {resolvedVariant.variantName}
+                                        </p>
+
+                                        <p className="break-all text-[11px] text-emerald-600">
+                                          Variant SKU: {resolvedVariant.sku}
+                                        </p>
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <div className="space-y-1">
+                                      <p className="text-xs font-semibold text-amber-800">
+                                        Pemilihan varian belum lengkap
+                                      </p>
+
+                                      <p className="text-xs leading-relaxed text-amber-700">
+                                        Lengkapi atribut fisik yang tersedia
+                                        sebelum menyimpan order. Atribut yang
+                                        tidak kompatibel tidak dapat dipilih.
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           </div>
                         )}
