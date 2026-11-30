@@ -26,6 +26,7 @@ import { z } from "zod";
 
 import ClientAddForm from "@/app/(dashboard)/super-admin/clients/components/addClientForm";
 import { ClientAddModal } from "@/app/(dashboard)/super-admin/clients/components/clientAddmodal";
+import { calculateCatalogPrice } from "@/app/(dashboard)/super-admin/orders/order-pricing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -74,6 +75,7 @@ import {
   getNotesStore,
   QuotationNotesSection,
 } from "./helper/quotationNotesSection";
+import { createQuotationVariantSelector } from "./quotation-variant";
 import { ClientData, NoteCategory, ProductData } from "./quotationForm";
 import QuotationSignerSelect from "./quotationSignerSelect";
 
@@ -250,11 +252,21 @@ function ItemRow({
 
   const isManualProduct = form.watch(`items.${index}.isManualProduct`);
   const selectedProductId = form.watch(`items.${index}.productId`);
-  const selectedProduct = products.find((p: any) => p.id === selectedProductId);
+  const selectedProduct = products.find((p) => p.id === selectedProductId);
 
-  // Menggunakan format object kosong default agar tidak undefined
-  const currentSelectedAttrs =
+  const variantSelector =
+    selectedProduct && !isManualProduct
+      ? createQuotationVariantSelector(selectedProduct)
+      : null;
+
+  const rawSelectedAttrs =
     form.watch(`items.${index}.selectedAttributes`) || {};
+
+  const currentSelectedAttrs =
+    variantSelector?.normalize(rawSelectedAttrs) || {};
+
+  const resolvedVariant =
+    variantSelector?.resolveVariant(currentSelectedAttrs) || null;
 
   const {
     fields: tierFields,
@@ -275,87 +287,105 @@ function ItemRow({
     }
   }, [imageFile]);
 
-  //  LOGIKA UTAMA YANG SUDAH DIPERBARUI: (Mencegah Harga Dobel & Menjaga Jarak Tiers)
   const handleAttributeToggle = (attributeId: string, valueId: string) => {
-    // 1. Tentukan status baru (toggle)
-    const currentArr: string[] = Array.isArray(
-      currentSelectedAttrs[attributeId],
-    )
-      ? currentSelectedAttrs[attributeId]
-      : [];
+    if (isManualProduct || !selectedProduct || !variantSelector) {
+      return;
+    }
 
-    const isSelected = currentArr.includes(valueId);
-    const newArr = isSelected
-      ? currentArr.filter((id: string) => id !== valueId)
-      : [...currentArr, valueId];
+    const latestAttrs = variantSelector.normalize(
+      form.getValues(`items.${index}.selectedAttributes`) || {},
+    );
 
-    const newAttrs = {
-      ...currentSelectedAttrs,
-      [attributeId]: newArr,
-    };
+    if (!variantSelector.isOptionAvailable(attributeId, valueId, latestAttrs)) {
+      return;
+    }
 
-    // 2. FUNGSI HITUNG ULANG TOTAL (Murni dari Atribut, tanpa dobel varian)
-    const calculateTotalExtra = (attrsObj: Record<string, string[]>) => {
-      let extra = 0;
-      let matchedVariantId = undefined;
+    const newAttrs = variantSelector.toggleAttribute(
+      attributeId,
+      valueId,
+      latestAttrs,
+    );
 
-      if (!selectedProduct) return { extra, matchedVariantId };
+    const oldVariant = variantSelector.resolveVariant(latestAttrs);
 
-      const allSelectedValIds = Object.values(attrsObj)
-        .flat()
-        .filter(Boolean) as string[];
+    const newVariant = variantSelector.resolveVariant(newAttrs);
 
-      // A. Hitung modifier atribut (HANYA INI YANG MENAMBAH HARGA EKSTRA)
-      selectedProduct.availableAttributes?.forEach((attr: any) => {
-        attr.values.forEach((val: any) => {
-          if (allSelectedValIds.includes(val.valueId)) {
-            extra += Number(val.priceModifier || 0);
-          }
-        });
-      });
+    const quantity = Number(form.getValues(`items.${index}.quantity`) || 1);
 
-      // B. Cari ID Varian yang cocok
-      const matchedVariant = selectedProduct.productVariants?.find((v: any) => {
-        if (!v.combinationIds) return false;
-        // Pastikan jumlah pilihan pas dan semuanya cocok agar mendapat Varian yang tepat
-        return (
-          v.combinationIds.length === allSelectedValIds.length &&
-          v.combinationIds.every((id: string) => allSelectedValIds.includes(id))
-        );
-      });
+    // ==========================================
+    // CALCULATE NEW CATALOG PRICE
+    // ==========================================
+    const newPricing = calculateCatalogPrice(
+      selectedProduct,
+      newVariant,
+      newAttrs,
+      quantity,
+    );
 
-      if (matchedVariant) {
-        matchedVariantId = matchedVariant.id;
-        //  Harga varian tidak lagi ditambahkan di sini agar tidak dobel.
-      }
-
-      return { extra, matchedVariantId };
-    };
-
-    // Hitung ekstra lama dan ekstra baru untuk mendapatkan SELISIH (Diff) khusus Tiers
-    const oldCalc = calculateTotalExtra(currentSelectedAttrs);
-    const newCalc = calculateTotalExtra(newAttrs);
-    const priceDiff = newCalc.extra - oldCalc.extra;
-
-    // 3. UPDATE FORM DENGAN HARGA PASTI (Base Price + Ekstra Baru)
-    const basePrice = Number(selectedProduct?.basePrice || 0);
-    const newTotalUnitPrice = basePrice + newCalc.extra;
-
-    form.setValue(`items.${index}.selectedAttributes`, newAttrs);
-    form.setValue(`items.${index}.variantId`, newCalc.matchedVariantId);
-
-    // Set harga utama dengan total harga absolut yang aman
-    form.setValue(`items.${index}.unitPrice`, newTotalUnitPrice);
-
-    // 4. UPDATE TIERS BERDASARKAN SELISIH (Agar tingkatan harga tetap terjaga jaraknya)
-    const currentTiers = form.getValues(`items.${index}.tiers`) || [];
-    currentTiers.forEach((tier: any, i: number) => {
-      const currentTierPrice = Number(tier.unitPrice || 0);
-      form.setValue(
-        `items.${index}.tiers.${i}.unitPrice`,
-        currentTierPrice + priceDiff,
-      );
+    form.setValue(`items.${index}.selectedAttributes`, newAttrs, {
+      shouldDirty: true,
+      shouldValidate: true,
     });
+
+    form.setValue(`items.${index}.variantId`, newVariant?.id, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+
+    // Pertahankan harga utama Quotation
+    // sebagai harga dasar konfigurasi.
+    form.setValue(`items.${index}.unitPrice`, newPricing.baseUnitPrice, {
+      shouldDirty: true,
+    });
+
+    // ==========================================
+    // UPDATE QUOTATION TIERS
+    // ==========================================
+    const currentTiers = form.getValues(`items.${index}.tiers`) || [];
+
+    currentTiers.forEach(
+      (
+        tier: {
+          minQuantity: number;
+          unitPrice: number;
+        },
+        tierIndex: number,
+      ) => {
+        const tierQty = Number(tier.minQuantity || 1);
+
+        const oldTierPricing = calculateCatalogPrice(
+          selectedProduct,
+          oldVariant,
+          latestAttrs,
+          tierQty,
+        );
+
+        const newTierPricing = calculateCatalogPrice(
+          selectedProduct,
+          newVariant,
+          newAttrs,
+          tierQty,
+        );
+
+        const priceDifference =
+          newTierPricing.unitPrice - oldTierPricing.unitPrice;
+
+        // Pertahankan penyesuaian tier yang
+        // sebelumnya dibuat oleh admin.
+        const updatedPrice = Math.max(
+          0,
+          Number(tier.unitPrice || 0) + priceDifference,
+        );
+
+        form.setValue(
+          `items.${index}.tiers.${tierIndex}.unitPrice`,
+          updatedPrice,
+          {
+            shouldDirty: true,
+          },
+        );
+      },
+    );
   };
 
   return (
@@ -586,37 +616,94 @@ function ItemRow({
       </div>
 
       {/*  AREA FULL-WIDTH: PILIHAN ATRIBUT/VARIAN BERURUTAN VERTIKAL */}
+
+      {/* ==========================================
+    DATABASE PRODUCT VARIANT SELECTION
+========================================== */}
       {!isManualProduct &&
-        selectedProduct?.availableAttributes &&
+        selectedProduct &&
+        variantSelector &&
         selectedProduct.availableAttributes.length > 0 && (
           <div className="px-3 pb-4">
-            <div className="relative overflow-hidden bg-linear-to-br from-slate-50/90 to-slate-100/50 backdrop-blur-xl border border-white/60 rounded-2xl p-4 shadow-[0_2px_10px_-3px_rgba(0,0,0,0.05),inset_0_1px_0_rgba(255,255,255,0.8)] ring-1 ring-slate-900/5">
-              <p className="text-xs font-bold text-slate-800 mb-3 flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-blue-500" /> Pilih
-                Varian/Atribut:
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:p-4">
+              {/* HEADER */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Layers className="size-4 text-[#975a3e]" />
+
+                  <p className="text-sm font-semibold text-slate-800">
+                    Pilih Varian Produk
+                  </p>
+                </div>
+
+                {resolvedVariant && (
+                  <span className="rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700">
+                    Varian valid
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs text-slate-500">
+                Pilihan atribut mengikuti kombinasi produk yang tersedia di
+                database.
               </p>
 
-              {/* UBAH DARI GRID MENJADI FLEX COLUMN AGAR BERURUTAN KE BAWAH */}
-              <div className="flex flex-col space-y-4">
-                {selectedProduct.availableAttributes.map((attr: any) => (
+              {/* ATTRIBUTE GROUPS */}
+              {selectedProduct.availableAttributes.map((attr, attrIdx) => {
+                const isPhysical = variantSelector.isVariantAttribute(
+                  attr.attributeId,
+                );
+
+                const selectedValues =
+                  currentSelectedAttrs[attr.attributeId] || [];
+
+                const availableCount = attr.values.filter((val) =>
+                  variantSelector.isOptionAvailable(
+                    attr.attributeId,
+                    val.valueId,
+                    currentSelectedAttrs,
+                  ),
+                ).length;
+
+                return (
                   <div
                     key={attr.attributeId}
-                    className="flex flex-col space-y-1.5 bg-white/60 p-3 rounded-xl border border-slate-200/60 shadow-xs">
-                    <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      {attr.attributeName}
-                    </label>
+                    className="space-y-2.5 rounded-lg border border-slate-200 bg-white p-3">
+                    {/* ATTRIBUTE TITLE */}
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                        Atribut #{attrIdx + 1}: {attr.attributeName}
+                      </p>
+
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {isPhysical
+                          ? `${availableCount} dari ${attr.values.length} pilihan tersedia`
+                          : "Atribut tambahan · Multiple selection"}
+                      </p>
+                    </div>
+
+                    {/* OPTION BUTTONS */}
                     <div className="flex flex-wrap gap-2">
-                      {attr.values.map((val: any) => {
-                        const attributeSelection =
-                          currentSelectedAttrs[attr.attributeId];
-                        const isSelected = Array.isArray(attributeSelection)
-                          ? attributeSelection.includes(val.valueId)
-                          : false;
+                      {attr.values.map((val) => {
+                        const isSelected = selectedValues.includes(val.valueId);
+
+                        const isAvailable = variantSelector.isOptionAvailable(
+                          attr.attributeId,
+                          val.valueId,
+                          currentSelectedAttrs,
+                        );
+
+                        const label = val.value.split("|")[0].trim();
 
                         return (
                           <button
-                            type="button"
                             key={val.valueId}
+                            type="button"
+                            disabled={!isAvailable}
+                            aria-pressed={isSelected}
+                            title={
+                              isAvailable ? label : "Kombinasi tidak tersedia"
+                            }
                             onClick={() =>
                               handleAttributeToggle(
                                 attr.attributeId,
@@ -624,21 +711,37 @@ function ItemRow({
                               )
                             }
                             className={cn(
-                              "relative px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-300 ease-out flex items-center justify-center",
-                              isSelected
-                                ? "bg-blue-600 text-white shadow-[0_2px_8px_rgba(37,99,235,0.4)] scale-105 border border-blue-500/80"
-                                : "bg-white/80 text-slate-600 border border-slate-200/80 shadow-sm hover:bg-white hover:scale-105 hover:shadow-md backdrop-blur-md",
+                              "inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-md border px-3 py-2",
+                              "text-left text-xs font-medium transition-colors",
+                              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#975a3e]/30",
+                              !isAvailable
+                                ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400 opacity-60"
+                                : isSelected
+                                  ? "cursor-pointer border-[#975a3e] bg-[#975a3e] text-white"
+                                  : "cursor-pointer border-slate-200 bg-white text-slate-700 hover:border-[#975a3e]/50",
                             )}>
-                            {val.value}
-                            {val.priceModifier > 0 && (
+                            {isSelected && (
+                              <Check className="size-3.5 shrink-0" />
+                            )}
+
+                            <span
+                              className={cn(!isAvailable && "line-through")}>
+                              {label}
+                            </span>
+
+                            {Number(val.priceModifier) > 0 && (
                               <span
                                 className={cn(
-                                  "ml-1.5 opacity-90 text-[10px] font-medium tracking-wide",
-                                  isSelected
-                                    ? "text-blue-100"
+                                  "text-[10px] font-semibold",
+                                  isSelected && isAvailable
+                                    ? "text-white/80"
                                     : "text-emerald-600",
                                 )}>
-                                (+{val.priceModifier})
+                                (+
+                                {Number(val.priceModifier).toLocaleString(
+                                  "id-ID",
+                                )}
+                                )
                               </span>
                             )}
                           </button>
@@ -646,8 +749,45 @@ function ItemRow({
                       })}
                     </div>
                   </div>
-                ))}
-              </div>
+                );
+              })}
+
+              {/* VARIANT VALIDATION STATUS */}
+              {variantSelector.hasVariantAttributes && (
+                <div
+                  className={cn(
+                    "rounded-lg border p-3",
+                    resolvedVariant
+                      ? "border-emerald-200 bg-emerald-50"
+                      : "border-amber-200 bg-amber-50",
+                  )}>
+                  {resolvedVariant ? (
+                    <>
+                      <p className="text-xs font-semibold text-emerald-700">
+                        Kombinasi produk tersedia
+                      </p>
+
+                      <p className="mt-1 break-words text-xs text-emerald-700">
+                        {resolvedVariant.variantName}
+                      </p>
+
+                      <p className="mt-1 break-all text-[11px] text-emerald-600">
+                        SKU: {resolvedVariant.sku}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-xs font-semibold text-amber-700">
+                        Varian belum lengkap
+                      </p>
+
+                      <p className="mt-1 text-xs text-amber-600">
+                        Lengkapi kombinasi atribut sebelum menyimpan quotation.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -913,6 +1053,41 @@ export default function QuotationAddForm({
   };
 
   const handleFinalSubmit = (data: AddQuotationFormValues) => {
+    for (const [index, item] of data.items.entries()) {
+      // Produk manual tidak membutuhkan varian.
+      if (item.isManualProduct) {
+        item.productId = "";
+        item.variantId = undefined;
+        item.selectedAttributes = {};
+        continue;
+      }
+
+      const product = products.find((p) => p.id === item.productId);
+
+      if (!product) {
+        toast.error(`Item ${index + 1}: Pilih produk dari database.`);
+        return;
+      }
+
+      const selector = createQuotationVariantSelector(product);
+
+      const selections = selector.normalize(item.selectedAttributes || {});
+
+      const error = selector.validateSelections(selections);
+
+      if (error) {
+        toast.error(`Item ${index + 1} (${product.name}): ${error}`);
+        return;
+      }
+
+      const matchedVariant = selector.resolveVariant(selections);
+
+      item.variantId = selector.hasVariantAttributes
+        ? matchedVariant?.id
+        : item.variantId;
+
+      item.selectedAttributes = selections;
+    }
     const jsonPayload = {
       date: data.date,
       ...(data.signerUserId ? { signerUserId: data.signerUserId } : {}),

@@ -147,7 +147,9 @@ export type AvailableAttribute = {
 export type PriceTier = {
   id: string;
   minQuantity: number;
+  maxQuantity?: number | null;
   price: number;
+  freightMode?: string | null;
 };
 
 export type ProductVariant = {
@@ -158,6 +160,7 @@ export type ProductVariant = {
   stock: number;
   combinationIds: string[];
   attributesDescription: string;
+  priceTiers?: PriceTier[];
 };
 
 export type Product = {

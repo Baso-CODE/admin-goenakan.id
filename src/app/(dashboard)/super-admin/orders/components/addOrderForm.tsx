@@ -49,7 +49,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation"; //  Import useSearchParams
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Resolver, useFieldArray, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -69,6 +69,7 @@ import ClientAddForm from "../../clients/components/addClientForm";
 import PurchaseChannelForm, {
   PurchaseChannelFormValues,
 } from "../../purchase-channel/components/formPurchaseChannel";
+import { calculateCatalogPrice } from "../order-pricing";
 import { OrderFormValues, orderSchema } from "../order-schema";
 import {
   AttributeSelections,
@@ -600,6 +601,7 @@ export default function AddOrderForm() {
   };
   const titleText =
     salesCategory === "SAMPLE" ? "Create Sample Order" : "Create Sales Order";
+  const manualPriceRows = useRef<Set<string>>(new Set());
   return (
     <Card className="space-y-4 mx-auto w-full">
       <CardHeader className="border-b p-6">
@@ -1321,6 +1323,7 @@ export default function AddOrderForm() {
 
               <div className="space-y-4">
                 {fields.map((field, index) => {
+                  const rowId = field.id;
                   const currentProductId = watch(`products.${index}.productId`);
                   const currentQty = watch(`products.${index}.quantity`) || 1;
                   const selectedProduct = products.find(
@@ -1344,72 +1347,66 @@ export default function AddOrderForm() {
                     prod: Product,
                     selectedAttrs: Record<string, string>,
                     qty: number,
-                  ) => {
+                  ): Promise<void> => {
                     if (!prod) return;
 
                     const priceField = `products.${idx}.price` as const;
 
-                    // Harga yang sudah diedit admin tidak boleh ditimpa
-                    // oleh perubahan quantity atau atribut.
-                    if (
-                      form.getFieldState(priceField, form.formState).isDirty
-                    ) {
+                    // ==========================================
+                    // 1. PROTECT MANUAL PRICE
+                    // ==========================================
+                    if (manualPriceRows.current.has(rowId)) {
                       return;
                     }
 
-                    let baseProductPrice = Number(prod.basePrice || 0);
+                    // ==========================================
+                    // 2. RESOLVE SELECTED VARIANT
+                    // ==========================================
+                    const selector = createOrderVariantSelector(prod);
 
-                    // Gunakan pencocokan varian yang sama
-                    // dengan selector atribut produk.
                     const matchedVariant =
-                      createOrderVariantSelector(prod).resolveVariant(
-                        selectedAttrs,
-                      );
+                      selector.resolveVariant(selectedAttrs);
 
-                    if (matchedVariant && Number(matchedVariant.price) > 0) {
-                      baseProductPrice = Number(matchedVariant.price);
-                    }
+                    // ==========================================
+                    // 3. CALCULATE CATALOG PRICE
+                    // ==========================================
+                    const pricing = calculateCatalogPrice(
+                      prod,
+                      matchedVariant,
+                      selectedAttrs,
+                      qty,
+                    );
 
-                    // Hitung biaya tambahan atribut.
-                    let totalModifiers = 0;
-                    const selectedValueIds = Object.values(selectedAttrs || {});
+                    console.log("=== ORDER PRICING DEBUG ===", {
+                      product: prod.name,
+                      quantity: qty,
+                      productBasePrice: prod.basePrice,
+                      selectedAttributes: selectedAttrs,
+                      matchedVariant: matchedVariant?.variantName,
+                      variantPrice: matchedVariant?.price,
+                      variantPriceTiers: matchedVariant?.priceTiers,
+                      totalModifiers: pricing.totalSelectedModifiers,
+                      additionalModifiers: pricing.additionalModifiers,
+                      applicableTier: pricing.applicableTier,
+                      finalUnitPrice: pricing.unitPrice,
+                    });
 
-                    for (const attribute of prod.availableAttributes || []) {
-                      for (const option of attribute.values || []) {
-                        if (selectedValueIds.includes(option.valueId)) {
-                          totalModifiers += Number(option.priceModifier || 0);
-                        }
-                      }
-                    }
+                    let finalPrice = pricing.unitPrice;
 
-                    let baseIdr = baseProductPrice + totalModifiers;
+                    // ==========================================
+                    // 4. CURRENCY CONVERSION
+                    // ==========================================
+                    const currency = selectedCurrencyCode || "IDR";
 
-                    // Pertahankan perhitungan harga tier yang sudah berjalan.
-                    if (prod.priceTiers?.length) {
-                      const applicableTier = [...prod.priceTiers]
-                        .sort((a, b) => b.minQuantity - a.minQuantity)
-                        .find((tier) => qty >= tier.minQuantity);
-
-                      if (applicableTier && Number(applicableTier.price) > 0) {
-                        baseIdr = Number(applicableTier.price) + totalModifiers;
-                      }
-                    }
-
-                    let finalPrice = baseIdr;
-
-                    if (
-                      selectedCurrencyCode &&
-                      selectedCurrencyCode !== "IDR"
-                    ) {
+                    if (currency !== "IDR") {
                       try {
                         const result = await convert(
                           "IDR",
-                          selectedCurrencyCode,
-                          baseIdr,
+                          currency,
+                          finalPrice,
                         );
 
                         if (!result?.success) {
-                          console.warn("Konversi harga gagal.");
                           return;
                         }
 
@@ -1420,8 +1417,13 @@ export default function AddOrderForm() {
                       }
                     }
 
-                    // Hindari hasil konversi lama menimpa produk yang baru dipilih
-                    // ataupun harga manual yang diubah saat proses async berjalan.
+                    // ==========================================
+                    // 5. PREVENT STALE PRICE UPDATE
+                    // ==========================================
+                    if (manualPriceRows.current.has(rowId)) {
+                      return;
+                    }
+
                     if (
                       form.getValues(`products.${idx}.productId`) !== prod.id
                     ) {
@@ -1429,16 +1431,24 @@ export default function AddOrderForm() {
                     }
 
                     if (
-                      JSON.stringify(
-                        form.getValues(`products.${idx}.selectedAttributes`) ||
-                          {},
-                      ) !== JSON.stringify(selectedAttrs || {})
+                      Number(form.getValues(`products.${idx}.quantity`)) !== qty
                     ) {
                       return;
                     }
 
                     if (
-                      form.getFieldState(priceField, form.formState).isDirty
+                      (form.getValues("currencyCode") || "IDR") !== currency
+                    ) {
+                      return;
+                    }
+
+                    const latestAttrs =
+                      form.getValues(`products.${idx}.selectedAttributes`) ||
+                      {};
+
+                    if (
+                      JSON.stringify(latestAttrs) !==
+                      JSON.stringify(selectedAttrs || {})
                     ) {
                       return;
                     }
@@ -1447,8 +1457,11 @@ export default function AddOrderForm() {
                       return;
                     }
 
+                    // ==========================================
+                    // 6. UPDATE UNIT PRICE
+                    // ==========================================
                     form.setValue(priceField, finalPrice, {
-                      shouldDirty: false,
+                      shouldDirty: true,
                       shouldValidate: true,
                     });
                   };
@@ -1525,7 +1538,10 @@ export default function AddOrderForm() {
                                               key={p.id}
                                               value={`${p.name} ${p.sku || ""}`}
                                               onSelect={() => {
-                                                // Tetapkan produk baru.
+                                                manualPriceRows.current.delete(
+                                                  rowId,
+                                                );
+
                                                 field.onChange(p.id);
 
                                                 // Reset status harga manual untuk produk sebelumnya.
@@ -1658,7 +1674,7 @@ export default function AddOrderForm() {
                           />
                         </div>
 
-                        <div className="lg:col-span-3">
+                        <div className="lg:col-span-3 min-w-0">
                           <FormField
                             control={control}
                             name={`products.${index}.price`}
@@ -1667,24 +1683,53 @@ export default function AddOrderForm() {
                                 <FormLabel className="lg:hidden">
                                   Unit Price
                                 </FormLabel>
-                                <FormControl>
-                                  <div className="relative">
-                                    <span className="absolute left-3 top-2.5 text-xs text-gray-500 font-medium">
-                                      {currentCurrencySymbol || "Rp"}
-                                    </span>
+
+                                {/* UNIT PRICE INPUT */}
+                                <div className="relative">
+                                  <span className="pointer-events-none absolute left-3 top-2.5 text-xs font-medium text-gray-500">
+                                    {currentCurrencySymbol || "Rp"}
+                                  </span>
+
+                                  <FormControl>
                                     <Input
                                       type="number"
                                       min={0}
                                       step="any"
                                       {...field}
                                       onChange={(e) => {
+                                        manualPriceRows.current.add(rowId);
+
                                         const val = e.target.valueAsNumber;
                                         field.onChange(isNaN(val) ? 0 : val);
                                       }}
-                                      className="pl-9 h-10 text-right font-mono"
+                                      className="h-10 min-w-0 pl-9 text-right font-mono"
                                     />
-                                  </div>
-                                </FormControl>
+                                  </FormControl>
+                                </div>
+
+                                {/* RESET AUTOMATIC PRICE */}
+                                {selectedProduct && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      manualPriceRows.current.delete(rowId);
+
+                                      void updateCalculatedPrice(
+                                        index,
+                                        selectedProduct,
+                                        form.getValues(
+                                          `products.${index}.selectedAttributes`,
+                                        ) || {},
+                                        form.getValues(
+                                          `products.${index}.quantity`,
+                                        ) || 1,
+                                      );
+                                    }}
+                                    className="mt-1.5 cursor-pointer text-[11px] font-medium text-[#975a3e] transition-colors hover:text-[#75432e] hover:underline">
+                                    Reset to Catalog Price
+                                  </button>
+                                )}
+
                                 <FormMessage />
                               </FormItem>
                             )}
@@ -1718,10 +1763,6 @@ export default function AddOrderForm() {
                       </div>
 
                       {/*  AREA FULL-WIDTH: DYNAMIC ATTRIBUTE SELECTION (BERURUTAN/STACK) */}
-
-                      {/* ==========================================
-    DYNAMIC PRODUCT VARIANT SELECTION
-========================================== */}
                       {selectedProduct &&
                         variantSelector &&
                         selectedProduct.availableAttributes?.length > 0 && (
