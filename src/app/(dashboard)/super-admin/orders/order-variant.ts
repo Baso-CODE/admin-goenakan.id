@@ -1,8 +1,22 @@
-import type { Product } from "./types/order.types";
-
 export type AttributeSelections = Record<string, string>;
 
-export function createOrderVariantSelector(product: Product) {
+interface VariantAttribute {
+  attributeId: string;
+  attributeName: string;
+  values: {
+    valueId: string;
+  }[];
+}
+
+interface VariantRecord {
+  id: string;
+  combinationIds: string[];
+}
+
+export function createOrderVariantSelector<
+  A extends VariantAttribute,
+  V extends VariantRecord,
+>(product: { availableAttributes?: A[]; productVariants?: V[] }) {
   const attributes = product.availableAttributes || [];
   const variants = product.productVariants || [];
 

@@ -59,8 +59,13 @@ import {
   SampleFollowUpSection,
   SampleStepItem,
 } from "../../components/sampleFollowUpSection";
+import { calculateCatalogPrice } from "../../order-pricing";
 import { OrderFormValues, orderSchema } from "../../order-schema";
 import { updateOrder } from "../../order-service";
+import {
+  AttributeSelections,
+  createOrderVariantSelector,
+} from "../../order-variant";
 import {
   Client,
   Currency,
@@ -286,14 +291,47 @@ export default function EditOrderForm() {
     try {
       setSubmitting(true);
 
-      const { phone, products, ...orderData } = data;
+      const { phone, products: orderProducts, ...orderData } = data;
+
+      const productsMaster = products;
+      const shouldUpdateProducts =
+        isPending && Boolean(form.formState.dirtyFields.products);
+
+      const validatedProducts = shouldUpdateProducts
+        ? orderProducts.map((item, index) => {
+            const product = productsMaster.find((p) => p.id === item.productId);
+
+            if (!product) {
+              throw new Error(`Baris ${index + 1}: Produk tidak ditemukan.`);
+            }
+
+            const selector = createOrderVariantSelector(product);
+
+            const selections: AttributeSelections =
+              item.selectedAttributes || {};
+
+            const error = selector.validateSelections(selections);
+
+            if (error) {
+              throw new Error(`Baris ${index + 1} (${product.name}): ${error}`);
+            }
+
+            const matchedVariant = selector.resolveVariant(selections);
+
+            return {
+              ...item,
+              variantId: selector.hasVariantAttributes
+                ? matchedVariant?.id || ""
+                : item.variantId,
+              selectedAttributes: selections,
+            };
+          })
+        : orderProducts;
 
       const finalPayload = {
         ...orderData,
         dateOrder: data.dateOrder,
-        ...(isPending && form.formState.dirtyFields.products
-          ? { products }
-          : {}),
+        ...(shouldUpdateProducts ? { products: validatedProducts } : {}),
         ...(salesCategory === "SAMPLE" && sampleSteps.length > 0
           ? {
               sampleFollowUps: sampleSteps
@@ -327,6 +365,8 @@ export default function EditOrderForm() {
       setSubmitting(false);
     }
   };
+
+  const manualPriceRows = useRef<Set<string>>(new Set());
 
   const onError = (errors: any) => {
     // Membaca semua error yang dikembalikan oleh validasi Zod
@@ -844,11 +884,22 @@ export default function EditOrderForm() {
 
               <div className="space-y-4">
                 {fields.map((field, index) => {
+                  const rowId = field.id;
                   const currentProductId = watch(`products.${index}.productId`);
                   const currentQty = watch(`products.${index}.quantity`) || 1;
                   const selectedProduct = products.find(
                     (p) => p.id === currentProductId,
                   );
+                  const variantSelector = selectedProduct
+                    ? createOrderVariantSelector(selectedProduct)
+                    : null;
+
+                  const currentSelectedAttrs: AttributeSelections =
+                    watch(`products.${index}.selectedAttributes`) || {};
+
+                  const resolvedVariant =
+                    variantSelector?.resolveVariant(currentSelectedAttrs) ||
+                    null;
                   const subtotal =
                     (watch(`products.${index}.price`) || 0) * currentQty;
 
@@ -862,132 +913,92 @@ export default function EditOrderForm() {
 
                     const priceField = `products.${idx}.price` as const;
 
-                    // Jangan menimpa harga yang sudah diedit manual.
-                    if (
-                      form.getFieldState(priceField, form.formState).isDirty
-                    ) {
+                    // ==========================================
+                    // 1. PROTECT MANUAL PRICE
+                    // ==========================================
+                    if (manualPriceRows.current.has(rowId)) {
                       return;
                     }
 
-                    // ====================================================
-                    // 1. HARGA DASAR
-                    // ====================================================
+                    // ==========================================
+                    // 2. RESOLVE SELECTED VARIANT
+                    // ==========================================
+                    const selector = createOrderVariantSelector(prod);
 
-                    let baseProductPrice = Number(prod.basePrice || 0);
+                    const matchedVariant =
+                      selector.resolveVariant(selectedAttrs);
 
-                    // ====================================================
-                    // 2. CARI VARIAN DARI ATRIBUT FISIK
-                    // ====================================================
-
-                    const physicalAttributes = Object.fromEntries(
-                      Object.entries(selectedAttrs || {}).filter(([key]) => {
-                        const attr = prod.availableAttributes?.find(
-                          (a) => a.attributeId === key,
-                        );
-
-                        return attr?.isCustom !== true;
-                      }),
+                    // ==========================================
+                    // 3. CALCULATE CATALOG PRICE
+                    // ==========================================
+                    const pricing = calculateCatalogPrice(
+                      prod,
+                      matchedVariant,
+                      selectedAttrs,
+                      qty,
                     );
 
-                    const physicalValueIds = Object.values(physicalAttributes);
+                    console.log("=== ORDER PRICING DEBUG ===", {
+                      product: prod.name,
+                      quantity: qty,
+                      productBasePrice: prod.basePrice,
+                      selectedAttributes: selectedAttrs,
+                      matchedVariant: matchedVariant?.variantName,
+                      variantPrice: matchedVariant?.price,
+                      variantPriceTiers: matchedVariant?.priceTiers,
+                      totalModifiers: pricing.totalSelectedModifiers,
+                      additionalModifiers: pricing.additionalModifiers,
+                      applicableTier: pricing.applicableTier,
+                      finalUnitPrice: pricing.unitPrice,
+                    });
 
-                    const matchedVariant = prod.productVariants?.find(
-                      (variant) =>
-                        Array.isArray(variant.combinationIds) &&
-                        variant.combinationIds.length ===
-                          physicalValueIds.length &&
-                        variant.combinationIds.every((id) =>
-                          physicalValueIds.includes(id),
-                        ),
-                    );
+                    let finalPrice = pricing.unitPrice;
 
-                    if (matchedVariant && Number(matchedVariant.price) > 0) {
-                      baseProductPrice = Number(matchedVariant.price);
-                    }
+                    // ==========================================
+                    // 4. CURRENCY CONVERSION
+                    // ==========================================
+                    const currency = selectedCurrencyCode || "IDR";
 
-                    // ====================================================
-                    // 3. TAMBAHAN HARGA ATRIBUT
-                    // ====================================================
-
-                    let totalModifiers = 0;
-                    const selectedValueIds = Object.values(selectedAttrs || {});
-
-                    for (const attr of prod.availableAttributes || []) {
-                      for (const option of attr.values || []) {
-                        if (selectedValueIds.includes(option.valueId)) {
-                          totalModifiers += Number(option.priceModifier || 0);
-                        }
-                      }
-                    }
-
-                    let baseIdr = baseProductPrice + totalModifiers;
-
-                    // ====================================================
-                    // 4. TIER PRICE BERDASARKAN QUANTITY
-                    // ====================================================
-
-                    if (prod.priceTiers?.length) {
-                      const applicableTier = [...prod.priceTiers]
-                        .sort((a, b) => b.minQuantity - a.minQuantity)
-                        .find((tier) => qty >= tier.minQuantity);
-
-                      if (applicableTier && Number(applicableTier.price) > 0) {
-                        baseIdr = Number(applicableTier.price) + totalModifiers;
-                      }
-                    }
-
-                    // ====================================================
-                    // 5. KONVERSI CURRENCY
-                    // ====================================================
-
-                    let finalPrice = baseIdr;
-
-                    if (
-                      selectedCurrencyCode &&
-                      selectedCurrencyCode !== "IDR"
-                    ) {
+                    if (currency !== "IDR") {
                       try {
                         const result = await convert(
                           "IDR",
-                          selectedCurrencyCode,
-                          baseIdr,
+                          currency,
+                          finalPrice,
                         );
 
                         if (!result?.success) {
-                          console.warn("Konversi harga gagal.");
                           return;
                         }
 
                         finalPrice = Number(result.convertedAmount.toFixed(2));
                       } catch (error) {
-                        console.error(
-                          "Gagal konversi harga Edit Order:",
-                          error,
-                        );
+                        console.error("Gagal mengonversi harga:", error);
                         return;
                       }
                     }
 
-                    // ====================================================
-                    // 6. VALIDASI SEBELUM MEMPERBARUI HARGA
-                    // ====================================================
-
-                    if (!Number.isFinite(finalPrice) || finalPrice < 0) {
+                    // ==========================================
+                    // 5. PREVENT STALE PRICE UPDATE
+                    // ==========================================
+                    if (manualPriceRows.current.has(rowId)) {
                       return;
                     }
 
-                    // Jangan menimpa harga jika admin sudah mengganti produk
-                    // ketika proses konversi currency sedang berlangsung.
                     if (
                       form.getValues(`products.${idx}.productId`) !== prod.id
                     ) {
                       return;
                     }
 
-                    // Jangan gunakan hasil perhitungan lama
-                    // ketika quantity sudah berubah lagi.
                     if (
                       Number(form.getValues(`products.${idx}.quantity`)) !== qty
+                    ) {
+                      return;
+                    }
+
+                    if (
+                      (form.getValues("currencyCode") || "IDR") !== currency
                     ) {
                       return;
                     }
@@ -1003,19 +1014,15 @@ export default function EditOrderForm() {
                       return;
                     }
 
-                    // Pemeriksaan ulang setelah proses async.
-                    if (
-                      form.getFieldState(priceField, form.formState).isDirty
-                    ) {
+                    if (!Number.isFinite(finalPrice) || finalPrice < 0) {
                       return;
                     }
 
-                    // ====================================================
-                    // 7. SET HARGA OTOMATIS
-                    // ====================================================
-
+                    // ==========================================
+                    // 6. UPDATE UNIT PRICE
+                    // ==========================================
                     form.setValue(priceField, finalPrice, {
-                      shouldDirty: false,
+                      shouldDirty: true,
                       shouldValidate: true,
                     });
                   };
@@ -1097,6 +1104,10 @@ export default function EditOrderForm() {
                                               key={p.id}
                                               value={`${p.name} ${p.sku || ""}`}
                                               onSelect={() => {
+                                                manualPriceRows.current.delete(
+                                                  rowId,
+                                                );
+
                                                 field.onChange(p.id);
                                                 form.setValue(
                                                   `products.${index}.variantId`,
@@ -1215,7 +1226,7 @@ export default function EditOrderForm() {
                           />
                         </div>
 
-                        <div className="min-w-0 lg:col-span-3">
+                        <div className="lg:col-span-3 min-w-0">
                           <FormField
                             control={control}
                             name={`products.${index}.price`}
@@ -1224,31 +1235,58 @@ export default function EditOrderForm() {
                                 <FormLabel className="lg:hidden">
                                   Unit Price
                                 </FormLabel>
-                                <FormControl>
-                                  <div className="relative">
-                                    <span className="absolute left-3 top-2.5 text-xs text-gray-500 font-medium">
-                                      {currentCurrencySymbol || "Rp"}
-                                    </span>
+
+                                {/* UNIT PRICE INPUT */}
+                                <div className="relative">
+                                  <span className="pointer-events-none absolute left-3 top-2.5 text-xs font-medium text-gray-500">
+                                    {currentCurrencySymbol || "Rp"}
+                                  </span>
+
+                                  <FormControl>
                                     <Input
                                       type="number"
                                       min={0}
                                       step="any"
                                       {...field}
-                                      disabled={!isPending}
                                       onChange={(e) => {
+                                        manualPriceRows.current.add(rowId);
+
                                         const val = e.target.valueAsNumber;
                                         field.onChange(isNaN(val) ? 0 : val);
                                       }}
-                                      className="h-11 min-w-0 rounded-lg pl-9 text-right font-mono"
+                                      className="h-10 min-w-0 pl-9 text-right font-mono"
                                     />
-                                  </div>
-                                </FormControl>
+                                  </FormControl>
+                                </div>
+
+                                {/* RESET AUTOMATIC PRICE */}
+                                {isPending && selectedProduct && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      manualPriceRows.current.delete(rowId);
+
+                                      void updateCalculatedPrice(
+                                        index,
+                                        selectedProduct,
+                                        form.getValues(
+                                          `products.${index}.selectedAttributes`,
+                                        ) || {},
+                                        form.getValues(
+                                          `products.${index}.quantity`,
+                                        ) || 1,
+                                      );
+                                    }}
+                                    className="mt-1.5 cursor-pointer text-[11px] font-medium text-[#975a3e] transition-colors hover:text-[#75432e] hover:underline">
+                                    Reset to Catalog Price
+                                  </button>
+                                )}
+
                                 <FormMessage />
                               </FormItem>
                             )}
                           />
                         </div>
-
                         <div className="lg:col-span-2 min-w-0 flex flex-col justify-center items-end min-h-10 pt-2 lg:pt-0">
                           <span className="lg:hidden text-xs text-gray-500 mb-1">
                             Subtotal
@@ -1276,164 +1314,218 @@ export default function EditOrderForm() {
                       </div>
 
                       {/*  AREA FULL-WIDTH: DYNAMIC ATTRIBUTE SELECTION (BERURUTAN/STACK) */}
-                      {selectedProduct?.availableAttributes &&
-                        selectedProduct.availableAttributes.length > 0 && (
+                      {selectedProduct &&
+                        variantSelector &&
+                        selectedProduct.availableAttributes?.length > 0 && (
                           <div className="px-4 pb-4">
-                            <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 shadow-inner">
-                              <p className="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2">
-                                <Layers className="w-4 h-4 text-blue-500" />{" "}
-                                Pilih Varian Produk:
-                              </p>
+                            <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+                              {/* SECTION HEADER */}
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="flex items-start gap-2.5">
+                                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white">
+                                    <Layers className="size-4 text-[#975a3e]" />
+                                  </div>
 
-                              <div className="flex flex-col space-y-4">
+                                  <div>
+                                    <p className="text-sm font-semibold text-slate-800">
+                                      Pilih Varian Produk
+                                    </p>
+
+                                    <p className="mt-0.5 text-xs text-slate-500">
+                                      Pilihan atribut mengikuti kombinasi produk
+                                      yang tersedia.
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {resolvedVariant && (
+                                  <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700">
+                                    <Check className="size-3.5" />
+                                    Varian valid
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* ATTRIBUTE GROUPS */}
+                              <div className="space-y-3">
                                 {selectedProduct.availableAttributes.map(
-                                  (attr: any, attrIdx: number) => {
-                                    const isCustomAttr = attr.isCustom === true;
+                                  (attr, attrIdx) => {
+                                    const isVariantAttribute =
+                                      variantSelector.isVariantAttribute(
+                                        attr.attributeId,
+                                      );
 
-                                    const currentSelectedAttrs =
-                                      watch(
-                                        `products.${index}.selectedAttributes`,
-                                      ) || {};
                                     const selectedValue =
                                       currentSelectedAttrs[attr.attributeId];
+
+                                    const availableCount = attr.values.filter(
+                                      (value) =>
+                                        variantSelector.isOptionAvailable(
+                                          attr.attributeId,
+                                          value.valueId,
+                                          currentSelectedAttrs,
+                                        ),
+                                    ).length;
+
+                                    const selectedOption = attr.values.find(
+                                      (value) =>
+                                        value.valueId === selectedValue,
+                                    );
 
                                     return (
                                       <div
                                         key={attr.attributeId}
-                                        className="flex flex-col space-y-2 bg-white p-3 rounded-md border border-slate-200 shadow-sm">
-                                        <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                                          Atribut #{attrIdx + 1}:{" "}
-                                          {attr.attributeName}{" "}
-                                          {isCustomAttr && (
-                                            <span className="text-purple-600 font-normal">
-                                              (Bebas)
+                                        className="space-y-3 rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
+                                        {/* ATTRIBUTE HEADER */}
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <div>
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                                              Atribut #{attrIdx + 1}:{" "}
+                                              {attr.attributeName}
+                                            </p>
+
+                                            <p className="mt-1 text-[11px] text-slate-400">
+                                              {isVariantAttribute
+                                                ? `${availableCount} dari ${attr.values.length} pilihan tersedia`
+                                                : "Atribut tambahan · Pilihan bebas"}
+                                            </p>
+                                          </div>
+
+                                          {selectedOption && (
+                                            <span className="rounded-md bg-stone-100 px-2 py-1 text-[11px] font-medium text-stone-600">
+                                              {selectedOption.value
+                                                .split("|")[0]
+                                                .trim()}
                                             </span>
                                           )}
-                                        </label>
+                                        </div>
 
+                                        {/* AVAILABLE OPTIONS */}
                                         <div className="flex flex-wrap gap-2">
-                                          {attr.values.map((val: any) => {
+                                          {attr.values.map((val) => {
                                             const isSelected =
                                               selectedValue === val.valueId;
 
+                                            const isAvailable =
+                                              variantSelector.isOptionAvailable(
+                                                attr.attributeId,
+                                                val.valueId,
+                                                currentSelectedAttrs,
+                                              );
+
+                                            const optionLabel = val.value
+                                              .split("|")[0]
+                                              .trim();
+
+                                            const priceModifier = Number(
+                                              val.priceModifier || 0,
+                                            );
+
                                             return (
                                               <button
-                                                type="button"
                                                 key={val.valueId}
-                                                disabled={!isPending}
-                                                // onClick sudah dimodifikasi untuk toggle dan clear!
+                                                type="button"
+                                                disabled={
+                                                  !isPending || !isAvailable
+                                                }
+                                                aria-pressed={isSelected}
+                                                title={
+                                                  !isPending
+                                                    ? "Produk hanya dapat diubah ketika order berstatus PENDING"
+                                                    : !isAvailable
+                                                      ? "Kombinasi ini tidak tersedia"
+                                                      : optionLabel
+                                                }
                                                 onClick={() => {
-                                                  // Buat salinan atribut saat ini
-                                                  const newAttrs: Record<
-                                                    string,
-                                                    string
-                                                  > = {
-                                                    ...currentSelectedAttrs,
-                                                  };
+                                                  if (
+                                                    !isPending ||
+                                                    !isAvailable
+                                                  )
+                                                    return;
 
-                                                  if (isSelected) {
-                                                    //  FITUR TOGGLE: Jika sudah terpilih, maka batalkan pilihannya (Hapus)
-                                                    delete newAttrs[
-                                                      attr.attributeId
-                                                    ];
-                                                  } else {
-                                                    //  FITUR TOGGLE: Jika belum terpilih, pilih ini
-                                                    newAttrs[attr.attributeId] =
-                                                      val.valueId;
-                                                  }
+                                                  // Ambil state terbaru dari form.
+                                                  const latestSelections =
+                                                    form.getValues(
+                                                      `products.${index}.selectedAttributes`,
+                                                    ) || {};
 
-                                                  // (Opsional UX): Hapus atribut turunan di bawahnya agar kombinasi tetap bersih
-                                                  selectedProduct.availableAttributes
-                                                    .slice(attrIdx + 1)
-                                                    .forEach(
-                                                      (nextAttr: any) => {
-                                                        delete newAttrs[
-                                                          nextAttr.attributeId
-                                                        ];
-                                                      },
+                                                  const newAttrs =
+                                                    variantSelector.toggleAttribute(
+                                                      attr.attributeId,
+                                                      val.valueId,
+                                                      latestSelections,
+                                                    );
+
+                                                  const matchedVariant =
+                                                    variantSelector.resolveVariant(
+                                                      newAttrs,
                                                     );
 
                                                   form.setValue(
                                                     `products.${index}.selectedAttributes`,
                                                     newAttrs,
+                                                    {
+                                                      shouldDirty: true,
+                                                      shouldValidate: true,
+                                                    },
                                                   );
-
-                                                  // Cek & Set Variant ID hanya dari atribut yang BUKAN custom
-                                                  const nonCustomAttrsObj =
-                                                    Object.fromEntries(
-                                                      Object.entries(
-                                                        newAttrs,
-                                                      ).filter(([key]) => {
-                                                        const foundAttr =
-                                                          selectedProduct.availableAttributes.find(
-                                                            (a: any) =>
-                                                              a.attributeId ===
-                                                              key,
-                                                          );
-                                                        return (
-                                                          foundAttr?.isCustom !==
-                                                          true
-                                                        );
-                                                      }),
-                                                    );
-
-                                                  const nonCustomVals =
-                                                    Object.values(
-                                                      nonCustomAttrsObj,
-                                                    );
-
-                                                  const matchedVariant =
-                                                    selectedProduct.productVariants?.find(
-                                                      (v: any) =>
-                                                        v.combinationIds
-                                                          .length ===
-                                                          nonCustomVals.length &&
-                                                        v.combinationIds.every(
-                                                          (id: string) =>
-                                                            nonCustomVals.includes(
-                                                              id,
-                                                            ),
-                                                        ),
-                                                    );
 
                                                   form.setValue(
                                                     `products.${index}.variantId`,
                                                     matchedVariant?.id || "",
+                                                    {
+                                                      shouldDirty: true,
+                                                      shouldValidate: true,
+                                                    },
                                                   );
 
-                                                  // Hitung harga (Base + Modifier) dan auto-convert currency
-                                                  updateCalculatedPrice(
+                                                  void updateCalculatedPrice(
                                                     index,
                                                     selectedProduct,
                                                     newAttrs,
-                                                    currentQty,
+                                                    form.getValues(
+                                                      `products.${index}.quantity`,
+                                                    ) || 1,
                                                   );
                                                 }}
-                                                // Tampilan diperbarui agar tidak ada efek abu-abu disabled
                                                 className={cn(
-                                                  "relative max-w-full wrap-break-words whitespace-normal px-4 py-2 rounded-md text-sm font-medium transition-all duration-200 disabled:cursor-not-allowed",
-                                                  isSelected
-                                                    ? "bg-blue-600 text-white shadow-md border-transparent"
-                                                    : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:border-blue-400",
+                                                  "inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-md border px-3 py-2",
+                                                  "text-left text-xs font-medium leading-relaxed transition-colors sm:text-sm",
+                                                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#975a3e]/30",
+                                                  "disabled:cursor-not-allowed disabled:opacity-50",
+
+                                                  !isAvailable
+                                                    ? "border-slate-100 bg-slate-50 text-slate-400"
+                                                    : isSelected
+                                                      ? "cursor-pointer border-[#975a3e] bg-[#975a3e] text-white shadow-sm"
+                                                      : "cursor-pointer border-slate-200 bg-white text-slate-700 enabled:hover:border-[#975a3e]/50 enabled:hover:bg-stone-50",
                                                 )}>
-                                                {typeof val.value === "string"
-                                                  ? val.value
-                                                      .split("|")[0]
-                                                      .trim()
-                                                  : val.value}
-                                                {Number(val.priceModifier) >
-                                                  0 && (
+                                                {isSelected && (
+                                                  <Check className="size-3.5 shrink-0" />
+                                                )}
+
+                                                <span
+                                                  className={cn(
+                                                    !isAvailable &&
+                                                      "line-through",
+                                                  )}>
+                                                  {optionLabel}
+                                                </span>
+
+                                                {priceModifier > 0 && (
                                                   <span
                                                     className={cn(
-                                                      "ml-1.5 text-[10px] font-semibold",
-                                                      isSelected
-                                                        ? "text-blue-200"
-                                                        : "text-emerald-600",
+                                                      "shrink-0 text-[10px] font-semibold",
+                                                      !isAvailable
+                                                        ? "text-slate-400"
+                                                        : isSelected
+                                                          ? "text-white/80"
+                                                          : "text-emerald-600",
                                                     )}>
                                                     (+
-                                                    {Number(
-                                                      val.priceModifier,
-                                                    ).toLocaleString("id-ID")}
+                                                    {priceModifier.toLocaleString(
+                                                      "id-ID",
+                                                    )}
                                                     )
                                                   </span>
                                                 )}
@@ -1446,6 +1538,49 @@ export default function EditOrderForm() {
                                   },
                                 )}
                               </div>
+
+                              {/* VARIANT SELECTION SUMMARY */}
+                              {variantSelector.hasVariantAttributes && (
+                                <div
+                                  className={cn(
+                                    "flex items-start gap-3 rounded-lg border p-3",
+                                    resolvedVariant
+                                      ? "border-emerald-200 bg-emerald-50"
+                                      : "border-amber-200 bg-amber-50",
+                                  )}>
+                                  {resolvedVariant ? (
+                                    <>
+                                      <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+
+                                      <div className="min-w-0 space-y-1">
+                                        <p className="text-xs font-semibold text-emerald-800">
+                                          Kombinasi produk tersedia
+                                        </p>
+
+                                        <p className="break-words text-xs text-emerald-700">
+                                          {resolvedVariant.variantName}
+                                        </p>
+
+                                        <p className="break-all text-[11px] text-emerald-600">
+                                          Variant SKU: {resolvedVariant.sku}
+                                        </p>
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <div className="space-y-1">
+                                      <p className="text-xs font-semibold text-amber-800">
+                                        Pemilihan varian belum lengkap
+                                      </p>
+
+                                      <p className="text-xs leading-relaxed text-amber-700">
+                                        Lengkapi atribut fisik yang tersedia
+                                        sebelum menyimpan order. Atribut yang
+                                        tidak kompatibel tidak dapat dipilih.
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           </div>
                         )}
