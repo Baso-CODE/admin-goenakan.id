@@ -26,7 +26,6 @@ import { z } from "zod";
 
 import ClientAddForm from "@/app/(dashboard)/super-admin/clients/components/addClientForm";
 import { ClientAddModal } from "@/app/(dashboard)/super-admin/clients/components/clientAddmodal";
-import { calculateCatalogPrice } from "@/app/(dashboard)/super-admin/orders/order-pricing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -75,6 +74,12 @@ import {
   getNotesStore,
   QuotationNotesSection,
 } from "./helper/quotationNotesSection";
+import {
+  buildQuotationCatalogTiers,
+  findQuotationTier,
+  getQuotationCatalogPricing,
+  repriceQuotationTiers,
+} from "./quotation-pricing";
 import { createQuotationVariantSelector } from "./quotation-variant";
 import { ClientData, NoteCategory, ProductData } from "./quotationForm";
 import QuotationSignerSelect from "./quotationSignerSelect";
@@ -268,6 +273,52 @@ function ItemRow({
   const resolvedVariant =
     variantSelector?.resolveVariant(currentSelectedAttrs) || null;
 
+  const currentQuantity = Number(form.watch(`items.${index}.quantity`) || 1);
+
+  const currentQuotationTiers = form.watch(`items.${index}.tiers`) || [];
+
+  const activeQuotationTier = findQuotationTier(
+    currentQuotationTiers,
+    currentQuantity,
+    !!isManualProduct,
+  );
+
+  const catalogPricing =
+    !isManualProduct && selectedProduct
+      ? getQuotationCatalogPricing(
+          selectedProduct,
+          currentSelectedAttrs,
+          currentQuantity,
+        )
+      : null;
+
+  const calculatedUnitPrice = activeQuotationTier
+    ? Number(activeQuotationTier.unitPrice)
+    : catalogPricing?.unitPrice;
+
+  useEffect(() => {
+    if (
+      !Number.isInteger(currentQuantity) ||
+      currentQuantity <= 0 ||
+      calculatedUnitPrice === undefined ||
+      !Number.isFinite(calculatedUnitPrice) ||
+      calculatedUnitPrice < 0
+    ) {
+      return;
+    }
+
+    const pricePath = `items.${index}.unitPrice` as const;
+
+    const currentPrice = Number(form.getValues(pricePath));
+
+    if (currentPrice !== calculatedUnitPrice) {
+      form.setValue(pricePath, calculatedUnitPrice, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+    }
+  }, [calculatedUnitPrice, currentQuantity, form, index]);
+
   const {
     fields: tierFields,
     append: appendTier,
@@ -306,86 +357,63 @@ function ItemRow({
       latestAttrs,
     );
 
-    const oldVariant = variantSelector.resolveVariant(latestAttrs);
-
-    const newVariant = variantSelector.resolveVariant(newAttrs);
+    const matchedVariant = variantSelector.resolveVariant(newAttrs);
 
     const quantity = Number(form.getValues(`items.${index}.quantity`) || 1);
 
-    // ==========================================
-    // CALCULATE NEW CATALOG PRICE
-    // ==========================================
-    const newPricing = calculateCatalogPrice(
+    // ========================================
+    // RECALCULATE OFFERED TIERS
+    // ========================================
+    const currentTiers = form.getValues(`items.${index}.tiers`) || [];
+
+    const nextTiers = repriceQuotationTiers(
       selectedProduct,
-      newVariant,
+      currentTiers,
+      latestAttrs,
+      newAttrs,
+    );
+
+    const pricing = getQuotationCatalogPricing(
+      selectedProduct,
       newAttrs,
       quantity,
     );
 
+    const matchedTier = findQuotationTier(nextTiers, quantity, false);
+
+    const finalPrice = matchedTier
+      ? Number(matchedTier.unitPrice)
+      : pricing.unitPrice;
+
+    // ========================================
+    // UPDATE FORM
+    // ========================================
     form.setValue(`items.${index}.selectedAttributes`, newAttrs, {
       shouldDirty: true,
       shouldValidate: true,
     });
 
-    form.setValue(`items.${index}.variantId`, newVariant?.id, {
+    form.setValue(`items.${index}.variantId`, matchedVariant?.id, {
       shouldDirty: true,
       shouldValidate: true,
     });
 
-    // Pertahankan harga utama Quotation
-    // sebagai harga dasar konfigurasi.
-    form.setValue(`items.${index}.unitPrice`, newPricing.baseUnitPrice, {
-      shouldDirty: true,
-    });
-
-    // ==========================================
-    // UPDATE QUOTATION TIERS
-    // ==========================================
-    const currentTiers = form.getValues(`items.${index}.tiers`) || [];
-
-    currentTiers.forEach(
-      (
-        tier: {
-          minQuantity: number;
-          unitPrice: number;
-        },
-        tierIndex: number,
-      ) => {
-        const tierQty = Number(tier.minQuantity || 1);
-
-        const oldTierPricing = calculateCatalogPrice(
-          selectedProduct,
-          oldVariant,
-          latestAttrs,
-          tierQty,
-        );
-
-        const newTierPricing = calculateCatalogPrice(
-          selectedProduct,
-          newVariant,
-          newAttrs,
-          tierQty,
-        );
-
-        const priceDifference =
-          newTierPricing.unitPrice - oldTierPricing.unitPrice;
-
-        // Pertahankan penyesuaian tier yang
-        // sebelumnya dibuat oleh admin.
-        const updatedPrice = Math.max(
-          0,
-          Number(tier.unitPrice || 0) + priceDifference,
-        );
-
-        form.setValue(
-          `items.${index}.tiers.${tierIndex}.unitPrice`,
-          updatedPrice,
-          {
-            shouldDirty: true,
-          },
-        );
+    form.setValue(
+      `items.${index}.tiers`,
+      nextTiers.map((tier) => ({
+        ...tier,
+        maxQuantity: tier.maxQuantity ?? undefined,
+      })),
+      {
+        shouldDirty: true,
+        shouldValidate: true,
       },
     );
+
+    form.setValue(`items.${index}.unitPrice`, finalPrice, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
   };
 
   return (
@@ -465,35 +493,40 @@ function ItemRow({
                                 {},
                               );
 
-                              const basePrice = Number(p.basePrice || 0);
-                              form.setValue(
-                                `items.${index}.unitPrice`,
-                                basePrice,
+                              const quantity = Number(
+                                form.getValues(`items.${index}.quantity`) || 1,
                               );
 
-                              if (p.priceTiers && p.priceTiers.length > 0) {
-                                const autoTiers = p.priceTiers.map(
-                                  (tier: any) => ({
-                                    minQuantity: tier.minQuantity,
-                                    maxQuantity: tier.maxQuantity || undefined,
-                                    quantityLabel: "Pcs",
-                                    unitPrice: Number(tier.price),
-                                  }),
-                                );
-                                form.setValue(
-                                  `items.${index}.tiers`,
-                                  autoTiers,
-                                );
-                              } else {
-                                form.setValue(`items.${index}.tiers`, [
-                                  {
-                                    minQuantity: 1,
-                                    maxQuantity: undefined,
-                                    quantityLabel: "Pcs",
-                                    unitPrice: basePrice,
-                                  },
-                                ]);
-                              }
+                              const pricing = getQuotationCatalogPricing(
+                                p,
+                                {},
+                                quantity,
+                              );
+
+                              const autoTiers = buildQuotationCatalogTiers(
+                                p,
+                                {},
+                              );
+
+                              form.setValue(
+                                `items.${index}.tiers`,
+                                autoTiers.map((tier) => ({
+                                  ...tier,
+                                  maxQuantity: tier.maxQuantity ?? undefined,
+                                })),
+                                {
+                                  shouldDirty: true,
+                                },
+                              );
+
+                              form.setValue(
+                                `items.${index}.unitPrice`,
+                                pricing.unitPrice,
+                                {
+                                  shouldDirty: true,
+                                  shouldValidate: true,
+                                },
+                              );
 
                               if (p.description) {
                                 form.setValue(
@@ -562,14 +595,30 @@ function ItemRow({
         </div>
 
         {/* Harga */}
+        {/* Harga */}
         <div className="col-span-2">
-          <div className="relative">
+          <div className="space-y-1">
             <Input
               type="number"
+              min={0}
+              step="any"
               placeholder="0"
-              className="h-10 text-right pr-2"
+              readOnly={!isManualProduct || Boolean(activeQuotationTier)}
+              className={cn(
+                "h-10 text-right pr-2",
+                (!isManualProduct || activeQuotationTier) &&
+                  "bg-slate-50 font-medium",
+              )}
               {...form.register(`items.${index}.unitPrice`)}
             />
+
+            <p className="text-[10px] text-muted-foreground">
+              {activeQuotationTier
+                ? "Tier price"
+                : isManualProduct
+                  ? "Manual price"
+                  : "Catalog price"}
+            </p>
           </div>
         </div>
 
