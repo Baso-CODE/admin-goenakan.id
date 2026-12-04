@@ -453,6 +453,32 @@ export const ADMIN_ROUTES: AdminRoute[] = [
     group: "Marketing Campaigns",
   },
 
+  {
+    title: "Newsletter Subscribers",
+    url: "/super-admin/newsletter-subscribers",
+    permission: "read_newsletter_subscriber",
+    defaultPriority: 331,
+    section: "Marketing & Content",
+    group: "Marketing Campaigns",
+  },
+
+  {
+    title: "Email Campaigns",
+    url: "/super-admin/email-campaigns",
+    permission: "read_newsletter_campaign",
+    defaultPriority: 332,
+    section: "Marketing & Content",
+    group: "Marketing Campaigns",
+  },
+  {
+    title: "Email Templates",
+    url: "/super-admin/email-templates",
+    permission: "read_newsletter_template",
+    defaultPriority: 333,
+    section: "Marketing & Content",
+    group: "Marketing Campaigns",
+  },
+
   // WHATSAPP CRM
   {
     title: "WhatsApp CRM - Inbox & Leads",

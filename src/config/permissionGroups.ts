@@ -223,6 +223,27 @@ export const PERMISSION_GROUPS: PermissionGroupConfig[] = [
         module: "contact_message",
         label: "Contact Messages",
       },
+      {
+        module: "newsletter_subscriber",
+        label: "Newsletter Subscribers",
+        description: "Manage newsletter subscribers and marketing consent.",
+      },
+      {
+        module: "newsletter_campaign",
+        label: "Email Campaigns",
+        description: "Manage email campaign drafts.",
+      },
+      {
+        module: "newsletter_template",
+        label: "Email Templates",
+        description: "Manage reusable email templates.",
+      },
+
+      {
+        module: "newsletter_delivery",
+        label: "Newsletter Delivery",
+        description: "Monitor, test, queue and cancel email delivery.",
+      },
     ],
   },
 
