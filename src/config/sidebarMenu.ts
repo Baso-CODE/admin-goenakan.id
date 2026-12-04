@@ -336,6 +336,18 @@ export const SIDEBAR_MENU: SidebarSection[] = [
             title: "Contact Message Client",
             routeUrl: "/super-admin/contact-messages",
           },
+          {
+            title: "Newsletter Subscribers",
+            routeUrl: "/super-admin/newsletter-subscribers",
+          },
+          {
+            title: "Email Campaigns",
+            routeUrl: "/super-admin/email-campaigns",
+          },
+          {
+            title: "Email Templates",
+            routeUrl: "/super-admin/email-templates",
+          },
         ],
       },
     ],

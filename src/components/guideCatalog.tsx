@@ -6,6 +6,7 @@ import {
   ChevronDown,
   FileText,
   Lightbulb,
+  Mail,
   PenLine,
   Receipt,
   Search,
@@ -31,6 +32,7 @@ const MODULE_ICONS = {
   user: Users,
   role: ShieldCheck,
   sales: Users,
+  newsletter: Mail,
 };
 
 type Props = {
