@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -33,6 +34,8 @@ import { z } from "zod";
 
 // === SCHEMA ===
 const bannerProductSchema = z.object({
+  imageMediaAssetId: z.string().optional(),
+
   title: z.string().optional(),
   subtitle: z.string().optional(),
   linkUrl: z.string().optional(),
@@ -60,6 +63,7 @@ export default function BannerProductForm({
     initialData?.imageUrl || null,
   );
   const [selectedFile, setSelectedFile] = useState<File | undefined>(undefined);
+  const [selectedMedia, setSelectedMedia] = useState<MediaAsset | null>(null);
 
   const form = useForm<BannerProductFormValues>({
     resolver: zodResolver(
@@ -94,6 +98,7 @@ export default function BannerProductForm({
 
   // ✨ HANDLE FILE CHANGE (Disesuaikan untuk menerima File langsung dari Cropper)
   const handleFileChange = (file: File, fieldChange: (value: any) => void) => {
+    setSelectedMedia(null);
     setSelectedFile(file);
     fieldChange(file); // Update state react-hook-form
     const objectUrl = URL.createObjectURL(file);
@@ -101,7 +106,7 @@ export default function BannerProductForm({
   };
 
   const handleSubmit = (values: BannerProductFormValues) => {
-    onSubmit(values, selectedFile);
+    onSubmit({ ...values, imageMediaAssetId: selectedMedia?.id }, selectedFile);
   };
 
   return (
@@ -136,6 +141,10 @@ export default function BannerProductForm({
                       <FormLabel className="text-stone-600 mb-2 block font-semibold">
                         Upload Image {initialData ? "(Optional)" : "(Required)"}
                       </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose product banner from Media Library" disabled={isLoading || isSubmitting} onSelect={(asset) => { setSelectedFile(undefined); setSelectedMedia(asset); setImagePreview(asset.url); }} />
+  {selectedMedia && <Button type="button" variant="ghost" size="sm" disabled={isLoading || isSubmitting} onClick={() => { setSelectedMedia(null); setImagePreview(initialData?.imageUrl || null); }}>Cancel selection</Button>}
+</div>
                       <FormControl>
                         {/* ✨ ImageCropper dengan rasio 1920:820 */}
                         <ImageCropper

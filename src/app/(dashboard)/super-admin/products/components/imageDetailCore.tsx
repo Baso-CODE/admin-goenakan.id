@@ -216,6 +216,7 @@ export const ImageDetailModalCore = ({
           {/* Footer Actions */}
           <div className="pt-6 mt-4">
             <Button
+              type="button"
               onClick={handleSaveAndClose}
               className="w-full bg-gray-900 hover:bg-gray-800">
               Save Changes & Close

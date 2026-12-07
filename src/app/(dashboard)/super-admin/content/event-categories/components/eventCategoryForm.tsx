@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -55,6 +56,7 @@ export default function EventCategoryForm({
 }: EventCategoryFormProps) {
   const [preview, setPreview] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | undefined>(undefined);
+  const [selectedMedia, setSelectedMedia] = useState<MediaAsset | null>(null);
 
   const form = useForm<EventCategoryFormValues>({
     resolver: zodResolver(
@@ -87,6 +89,7 @@ export default function EventCategoryForm({
 
   // ✨ Handle File Change disesuaikan untuk menerima File langsung dari Cropper
   const handleFileChange = (file: File, fieldChange: (value: any) => void) => {
+    setSelectedMedia(null);
     setSelectedFile(file);
     fieldChange(file);
     const objectUrl = URL.createObjectURL(file);
@@ -95,6 +98,7 @@ export default function EventCategoryForm({
 
   const handleSubmit = (values: EventCategoryFormValues) => {
     const formData = new FormData();
+    if (selectedMedia) formData.append("imageMediaAssetId", selectedMedia.id);
 
     formData.append("title_id", values.title_id);
     if (values.title_en) {
@@ -137,6 +141,10 @@ export default function EventCategoryForm({
                         <ImageIcon className="h-4 w-4 text-[#C4A48E]" />
                         Category Image {initialData ? "(Optional)" : "*"}
                       </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose category image from Media Library" disabled={isLoading || isSubmitting} onSelect={(asset) => { setSelectedFile(undefined); setSelectedMedia(asset); setPreview(asset.url); }} />
+  {selectedMedia && <Button type="button" variant="ghost" size="sm" disabled={isLoading || isSubmitting} onClick={() => { setSelectedMedia(null); setPreview(initialData?.image || null); }}>Cancel selection</Button>}
+</div>
                       <FormControl>
                         <ImageCropper
                           aspectRatio={1 / 1}

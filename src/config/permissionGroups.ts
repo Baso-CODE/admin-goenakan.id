@@ -224,6 +224,11 @@ export const PERMISSION_GROUPS: PermissionGroupConfig[] = [
         label: "Contact Messages",
       },
       {
+        module: "media_asset",
+        label: "Media Library",
+        description: "Read, upload, edit metadata, archive and restore public marketing images. Permanent deletion is not supported.",
+      },
+      {
         module: "newsletter_subscriber",
         label: "Newsletter Subscribers",
         description: "Manage newsletter subscribers and marketing consent.",

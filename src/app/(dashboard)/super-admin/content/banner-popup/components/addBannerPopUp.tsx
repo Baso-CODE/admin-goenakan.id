@@ -17,7 +17,7 @@ export default function AddPopupBanner() {
     data: PopupBannerFormValues,
     files: { desktop?: File; mobile?: File },
   ) => {
-    if (!files.desktop || !files.mobile) {
+    if ((!files.desktop && !data.desktopMediaAssetId) || (!files.mobile && !data.mobileMediaAssetId)) {
       toast.error("Both Desktop and Mobile images are required.");
       return;
     }
@@ -26,6 +26,9 @@ export default function AddPopupBanner() {
 
     try {
       const formData = new FormData();
+      if (data.desktopMediaAssetId) formData.append("desktopMediaAssetId", data.desktopMediaAssetId);
+      if (data.mobileMediaAssetId) formData.append("mobileMediaAssetId", data.mobileMediaAssetId);
+
 
       // --- Text Fields ---
       formData.append("title", data.title);
@@ -37,8 +40,8 @@ export default function AddPopupBanner() {
       if (data.startDate) formData.append("startDate", data.startDate);
       if (data.endDate) formData.append("endDate", data.endDate);
 
-      formData.append("desktopImage", files.desktop);
-      formData.append("mobileImage", files.mobile);
+      if (files.desktop) formData.append("desktopImage", files.desktop);
+      if (files.mobile) formData.append("mobileImage", files.mobile);
 
       const res = await fetchApi("/content/popup-banners", {
         method: "POST",

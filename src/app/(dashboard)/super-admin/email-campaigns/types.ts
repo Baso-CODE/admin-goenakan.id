@@ -1,6 +1,8 @@
 export type Kind = "campaign" | "template";
 export type Locale = "id" | "en";
 export interface ContentInput {
+  imageMediaAssetId?: string | null; // omitted = preserve; null = remove; UUID = select
+
   name: string;
   subject: string;
   preheader: string;
@@ -10,6 +12,9 @@ export interface ContentInput {
   locale: Locale;
 }
 export interface ContentRecord extends ContentInput {
+  imageUrl?: string | null;
+  imageAltText?: string | null;
+
   id: string;
   version: number;
   status?: string;

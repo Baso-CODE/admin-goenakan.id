@@ -16,13 +16,15 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { MediaLibraryPicker } from "@/components/media-library/media-library";
 
 type ImageMeta = {
   tempId: string;
   url: string;
   isFeatured: boolean;
   altText: string;
-  file: File;
+  file?: File;
+  mediaAssetId?: string;
 };
 
 type VariantState = {
@@ -51,6 +53,7 @@ interface VariantListProps {
   }[];
   onUpdateVariantMeta: (index: number, field: string, value: any) => void;
   onChangeMeta: (filesMap: File[][]) => void;
+  onChangeImageEntries: (entries: { variantIndex: number; attributeValueIds: string[]; fileIndex?: number; mediaAssetId?: string; altText?: string; isFeatured?: boolean }[]) => void;
   onRemoveVariant?: (idx: number) => void;
   onUpdateVariantLabel?: (idx: number, label: string) => void;
 }
@@ -135,7 +138,7 @@ const ImageDetailModal = ({
               />
             </div>
           </div>
-          <Button onClick={handleSave} className="mt-6 w-full">
+          <Button type="button" onClick={handleSave} className="mt-6 w-full">
             Save Changes
           </Button>
         </div>
@@ -150,24 +153,29 @@ export function VariantList({
   variantMetas,
   onUpdateVariantMeta,
   onChangeMeta,
+  onChangeImageEntries,
   onRemoveVariant,
   onUpdateVariantLabel,
 }: VariantListProps) {
+  const combinationKeys = combinations.map((comb, index) => comb.valueIds.length
+    ? JSON.stringify([...comb.valueIds].sort()) : `manual-${index}`);
+  const combinationSignature = JSON.stringify(combinationKeys);
+  const previousKeys = useRef(combinationKeys);
   const [variantStates, setVariantStates] = useState<VariantState[]>(() =>
     combinations.map((_, idx) => ({ variantIndex: idx, images: [] })),
   );
 
   useEffect(() => {
-    setVariantStates((prev) => {
-      if (prev.length !== combinations.length) {
-        return combinations.map((_, idx) => ({
-          variantIndex: idx,
-          images: [],
-        }));
-      }
-      return prev;
-    });
-  }, [combinations.length]);
+    if (JSON.stringify(previousKeys.current) === combinationSignature) return;
+    const oldKeys = previousKeys.current;
+    const newKeys = JSON.parse(combinationSignature) as string[];
+    previousKeys.current = newKeys;
+    setVariantStates((prev) => newKeys.map((key, idx) => ({
+      variantIndex: idx,
+      images: prev[oldKeys.indexOf(key)]?.images || [],
+    })));
+    setModalData(null);
+  }, [combinationSignature]);
 
   const fileInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [modalData, setModalData] = useState<{
@@ -175,10 +183,23 @@ export function VariantList({
     tempId: string;
   } | null>(null);
 
-  const syncToParent = (newStates: VariantState[]) => {
-    const filesMap = newStates.map((v) => v.images.map((img) => img.file));
+  useEffect(() => {
+    if (variantStates.length !== combinations.length) return;
+    const filesMap: File[][] = [];
+    const entries: { variantIndex: number; attributeValueIds: string[]; fileIndex?: number; mediaAssetId?: string; altText?: string; isFeatured?: boolean }[] = [];
+    let fileIndex = 0;
+    for (const variant of variantStates) {
+      const files: File[] = [];
+      for (const image of variant.images) {
+        const meta = { variantIndex: variant.variantIndex, attributeValueIds: combinations[variant.variantIndex]?.valueIds || [], altText: image.altText, isFeatured: image.isFeatured };
+        if (image.mediaAssetId) entries.push({ ...meta, mediaAssetId: image.mediaAssetId });
+        else if (image.file) { files.push(image.file); entries.push({ ...meta, fileIndex: fileIndex++ }); }
+      }
+      filesMap.push(files);
+    }
     onChangeMeta(filesMap);
-  };
+    onChangeImageEntries(entries);
+  }, [variantStates, combinations, onChangeMeta, onChangeImageEntries]);
 
   const handleAddFiles = (idx: number, files: FileList | null) => {
     if (!files) return;
@@ -196,7 +217,6 @@ export function VariantList({
         }));
         return { ...v, images: [...v.images, ...newImages] };
       });
-      syncToParent(nextState);
       return nextState;
     });
   };
@@ -214,7 +234,6 @@ export function VariantList({
         }
         return { ...v, images: filtered };
       });
-      syncToParent(nextState);
       return nextState;
     });
   };
@@ -380,6 +399,13 @@ export function VariantList({
 
               {/* BAGIAN BAWAH: Images */}
               <div className="w-full space-y-4">
+                <MediaLibraryPicker label="Choose from Media Library" disabled={!comb.valueIds.length} onSelect={(asset) => {
+                  const tempId = crypto.randomUUID();
+                  setVariantStates((prev) => prev.map((v) => v.variantIndex === idx ? {
+                    ...v, images: [...v.images, { tempId, url: asset.url, mediaAssetId: asset.id,
+                      altText: asset.altText || "", isFeatured: v.images.length === 0 }],
+                  } : v));
+                }} />
                 <Button
                   type="button"
                   variant="outline"

@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { SimpleEditor } from "@/components/tiptap-templates/simple/simple-editor";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -91,6 +92,8 @@ const articleSchema = z.object({
   productIds: z.array(z.string()).optional().default([]),
   tagIds: z.array(z.string()).optional().default([]),
   coverImageAlt: z.string().optional(),
+  coverMediaAssetId: z.string().optional(),
+  coverMobileMediaAssetId: z.string().optional(),
   focusKeywords_id: z.string().optional().default(""),
   focusKeywords_en: z.string().optional().default(""),
   seo: z
@@ -156,6 +159,10 @@ export default function FormArticle({
   const [loadingData, setLoadingData] = useState(true);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverMobileFile, setCoverMobileFile] = useState<File | null>(null);
+  const [desktopMedia, setDesktopMedia] = useState<MediaAsset | null>(null);
+  const [mobileMedia, setMobileMedia] = useState<MediaAsset | null>(null);
+  const desktopPreview = desktopMedia?.url || (isEditing ? initialData?.coverImage : undefined);
+  const mobilePreview = mobileMedia?.url || (isEditing ? initialData?.coverImageMobile : undefined);
   const [isTagModalOpen, setIsTagModalOpen] = useState(false);
   const [isTagCategoryModalOpen, setIsTagCategoryModalOpen] = useState(false);
   const [tagSearchQuery, setTagSearchQuery] = useState("");
@@ -300,11 +307,15 @@ export default function FormArticle({
   }, [status, fetchApi]);
 
   const handleSubmit = (values: any) => {
-    if (!isEditing && !coverFile) {
-      toast.error("Cover image Desktop wajib diunggah!");
+    if (!isEditing && !coverFile && !desktopMedia) {
+      toast.error("Cover image Desktop wajib diunggah atau dipilih dari Media Library!");
       return;
     }
-    onSubmit(values, coverFile, coverMobileFile);
+    onSubmit({
+      ...values,
+      coverMediaAssetId: coverFile ? undefined : desktopMedia?.id,
+      coverMobileMediaAssetId: coverMobileFile ? undefined : mobileMedia?.id,
+    }, coverFile, coverMobileFile);
   };
 
   const handlePreview = (url: string) => {
@@ -403,9 +414,21 @@ export default function FormArticle({
                     <FileImage className="w-4 h-4" /> Cover Desktop (Wajib)
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-2">
+                    <MediaLibraryPicker label="Choose desktop image from Media Library" disabled={isSubmitting} onSelect={(asset) => {
+                      setCoverFile(null);
+                      setDesktopMedia(asset);
+                    }} />
+                    {desktopMedia && <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={() => setDesktopMedia(null)}>Cancel library selection</Button>}
+                  </div>
+                  {desktopMedia && <p className="text-xs text-muted-foreground">Selected: {desktopMedia.originalName} · {desktopMedia.width} × {desktopMedia.height}. Original image is reused without cropping or uploading.</p>}
+
                   <ImageCropper
                     aspectRatio={16 / 9}
-                    onCropComplete={(croppedFile) => setCoverFile(croppedFile)}>
+                    onCropComplete={(croppedFile) => {
+                      setDesktopMedia(null);
+                      setCoverFile(croppedFile);
+                    }}>
                     <div className="flex justify-center border-2 border-dashed rounded-xl p-2 bg-white min-h-48 items-center relative cursor-pointer hover:border-primary transition-all">
                       {coverFile ? (
                         <div className="relative group w-full h-44 cursor-zoom-in">
@@ -428,10 +451,10 @@ export default function FormArticle({
                             <X className="w-4 h-4" />
                           </Button>
                         </div>
-                      ) : isEditing && initialData?.coverImage ? (
+                      ) : desktopPreview ? (
                         <div className="relative group w-full h-44 cursor-pointer">
                           <img
-                            src={initialData.coverImage}
+                            src={desktopPreview}
                             alt="Cover artikel desktop"
                             className="w-full h-full object-cover rounded-lg"
                           />
@@ -467,7 +490,7 @@ export default function FormArticle({
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
-                              handlePreview(initialData.coverImage);
+                              handlePreview(desktopPreview);
                             }}>
                             <Eye className="w-4 h-4" />
                             Preview
@@ -494,11 +517,21 @@ export default function FormArticle({
                     <Smartphone className="w-4 h-4" /> Cover Mobile (Opsional)
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-2">
+                    <MediaLibraryPicker label="Choose mobile image from Media Library" disabled={isSubmitting} onSelect={(asset) => {
+                      setCoverMobileFile(null);
+                      setMobileMedia(asset);
+                    }} />
+                    {mobileMedia && <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={() => setMobileMedia(null)}>Cancel library selection</Button>}
+                  </div>
+                  {mobileMedia && <p className="text-xs text-muted-foreground">Selected: {mobileMedia.originalName} · {mobileMedia.width} × {mobileMedia.height}. Original image is reused without cropping or uploading.</p>}
+
                   <ImageCropper
                     aspectRatio={9 / 16}
-                    onCropComplete={(croppedFile) =>
-                      setCoverMobileFile(croppedFile)
-                    }>
+                    onCropComplete={(croppedFile) => {
+                      setMobileMedia(null);
+                      setCoverMobileFile(croppedFile);
+                    }}>
                     <div className="flex justify-center border-2 border-dashed rounded-xl p-2 bg-white min-h-48 items-center relative cursor-pointer hover:border-primary transition-all">
                       {coverMobileFile ? (
                         <div className="relative group w-32 h-44 cursor-zoom-in">
@@ -521,10 +554,10 @@ export default function FormArticle({
                             <X className="w-4 h-4" />
                           </Button>
                         </div>
-                      ) : isEditing && initialData?.coverImageMobile ? (
+                      ) : mobilePreview ? (
                         <div className="relative group w-32 h-44 cursor-pointer">
                           <img
-                            src={initialData.coverImageMobile}
+                            src={mobilePreview}
                             alt="Cover artikel mobile"
                             className="w-full h-full object-cover rounded-lg"
                           />
@@ -560,7 +593,7 @@ export default function FormArticle({
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
-                              handlePreview(initialData.coverImageMobile);
+                              handlePreview(mobilePreview);
                             }}>
                             <Eye className="w-3 h-3" />
                             Preview

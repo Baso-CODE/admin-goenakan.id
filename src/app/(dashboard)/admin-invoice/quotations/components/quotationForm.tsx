@@ -27,6 +27,8 @@ import { z } from "zod";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker } from "@/components/media-library/media-library";
+import { useSession } from "next-auth/react";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -232,6 +234,16 @@ function ItemRow({
   const [expanded, setExpanded] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { data: mediaSession } = useSession();
+  const canReadMedia = mediaSession?.user?.role === "SUPER_ADMIN" ||
+    (mediaSession?.user?.permissions ?? []).includes("read_media_asset");
+  const selectedMediaId = form.watch(`items.${index}.imageMediaAssetId`);
+  const [libraryImage, setLibraryImage] = useState<{ id: string; url: string } | null>(null);
+  const libraryPreviewUrl = libraryImage && libraryImage.id === selectedMediaId ? libraryImage.url : null;
+  const clearLibrarySelection = () => {
+    form.setValue(`items.${index}.imageMediaAssetId`, "", { shouldDirty: true });
+    setLibraryImage(null);
+  };
   const existingImageUrl = form.watch(`items.${index}.imageUrl`) || "";
 
   const [openCombobox, setOpenCombobox] = useState(false);
@@ -338,8 +350,8 @@ function ItemRow({
       return () => URL.revokeObjectURL(url);
     }
 
-    setPreviewUrl(existingImageUrl || null);
-  }, [imageFile, existingImageUrl]);
+    setPreviewUrl(libraryPreviewUrl || existingImageUrl || null);
+  }, [imageFile, existingImageUrl, libraryPreviewUrl]);
 
   const handleAttributeToggle = (attributeId: string, valueId: string) => {
     if (isManualProduct || !selectedProduct || !variantSelector) {
@@ -961,6 +973,17 @@ function ItemRow({
             <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5 block">
               Referensi Gambar (Opsional)
             </label>
+            {canReadMedia && (
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <MediaLibraryPicker label="Choose from Media Library" onSelect={(asset) => {
+                  onImageChange(index, null);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                  setLibraryImage({ id: asset.id, url: asset.url });
+                  form.setValue(`items.${index}.imageMediaAssetId`, asset.id, { shouldDirty: true });
+                }} />
+                {libraryPreviewUrl && <span className="text-[10px] text-blue-600">Gambar library siap disimpan</span>}
+              </div>
+            )}
 
             {!previewUrl ? (
               <button
@@ -986,11 +1009,12 @@ function ItemRow({
                     className="h-28 w-28 object-cover rounded-lg border border-slate-200 shadow-sm"
                   />
 
-                  {imageFile && (
+                  {(imageFile || libraryPreviewUrl) && (
                     <button
                       type="button"
                       title="Batalkan gambar baru"
                       onClick={() => {
+                        clearLibrarySelection();
                         onImageChange(index, null);
 
                         if (fileInputRef.current) {
@@ -1010,7 +1034,7 @@ function ItemRow({
                   Ganti Gambar
                 </button>
 
-                {existingImageUrl && !imageFile && (
+                {existingImageUrl && !imageFile && !libraryPreviewUrl && (
                   <span className="text-[10px] text-green-600">
                     Gambar tersimpan sebelumnya
                   </span>
@@ -1040,6 +1064,7 @@ function ItemRow({
                   return;
                 }
 
+                clearLibrarySelection();
                 onImageChange(index, file);
               }}
             />
@@ -1080,6 +1105,7 @@ const quotationSchema = z.object({
     .array(
       z.object({
         isManualProduct: z.boolean().default(false),
+        imageMediaAssetId: z.string().uuid().or(z.literal("")).optional(),
         productId: z.string().optional(),
         variantId: z.string().optional(),
         selectedAttributes: z.record(z.string(), z.any()).optional(),

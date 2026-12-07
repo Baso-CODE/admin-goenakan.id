@@ -20,23 +20,27 @@ export default function AddHero() {
 
     try {
       // 2. Validasi file wajib (Desktop dan Mobile) di frontend
-      if (!files.desktop || !files.mobile) {
+      if ((!files.desktop && !data.desktopMediaAssetId) || (!files.mobile && !data.mobileMediaAssetId)) {
         toast.error("Please select both desktop and mobile images.");
         return;
       }
 
       // 3. Gunakan FormData
       const formData = new FormData();
-      formData.append("title", data.title);
-      if (data.altText) formData.append("altText", data.altText);
-      if (data.ctaText) formData.append("ctaText", data.ctaText);
+      if (data.desktopMediaAssetId) formData.append("desktopMediaAssetId", data.desktopMediaAssetId);
+      if (data.mobileMediaAssetId) formData.append("mobileMediaAssetId", data.mobileMediaAssetId);
+      if (data.tabletMediaAssetId) formData.append("tabletMediaAssetId", data.tabletMediaAssetId);
+
+      formData.append("titleId", data.title);
+      if (data.altText) formData.append("altTextId", data.altText);
+      if (data.ctaText) formData.append("ctaTextId", data.ctaText);
       if (data.ctaLink) formData.append("ctaLink", data.ctaLink);
       formData.append("displayOrder", data.displayOrder.toString());
       formData.append("isActive", data.isActive.toString());
 
       // 4. Append gambar sesuai dengan nama field di backend
-      formData.append("imageDesktop", files.desktop);
-      formData.append("imageMobile", files.mobile);
+      if (files.desktop) formData.append("imageDesktop", files.desktop);
+      if (files.mobile) formData.append("imageMobile", files.mobile);
       if (files.tablet) formData.append("imageTablet", files.tablet);
 
       const res = await fetchApi("/content/heros", {

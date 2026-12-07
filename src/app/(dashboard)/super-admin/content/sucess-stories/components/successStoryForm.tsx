@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Form,
@@ -40,6 +41,9 @@ import { toast } from "sonner";
 
 // === SKEMA VALIDASI ZOD (Hanya untuk ID) ===
 const storySchema = z.object({
+  heroMediaAssetId: z.string().optional(),
+  media1AssetId: z.string().optional(),
+  media2AssetId: z.string().optional(),
   titleId: z.string().min(5, "Judul (ID) minimal 5 karakter"),
   clientId: z.string().min(1, "Client wajib dipilih"),
   sideContentHtmlId: z.string().optional(),
@@ -94,8 +98,11 @@ export default function SuccessStoryForm({
   );
 
   const [selectedHero, setSelectedHero] = useState<File | undefined>();
+  const [heroMedia, setHeroMedia] = useState<MediaAsset | null>(null);
   const [selectedMedia1, setSelectedMedia1] = useState<File | undefined>();
+  const [libraryMedia1, setLibraryMedia1] = useState<MediaAsset | null>(null);
   const [selectedMedia2, setSelectedMedia2] = useState<File | undefined>();
+  const [libraryMedia2, setLibraryMedia2] = useState<MediaAsset | null>(null);
 
   const form = useForm<SuccessStoryFormValues>({
     resolver: zodResolver(storySchema) as Resolver<SuccessStoryFormValues>,
@@ -131,20 +138,23 @@ export default function SuccessStoryForm({
 
   // Handler file
   const handleHeroChange = (file: File) => {
+    setHeroMedia(null);
     setSelectedHero(file);
     setPreviewHero(URL.createObjectURL(file));
   };
 
   const handleMedia1Change = (file: File) => {
     if (file) {
-      setSelectedMedia1(file);
+      setLibraryMedia1(null);
+    setSelectedMedia1(file);
       setPreviewMedia1(URL.createObjectURL(file));
     }
   };
 
   const handleMedia2Change = (file: File) => {
     if (file) {
-      setSelectedMedia2(file);
+      setLibraryMedia2(null);
+    setSelectedMedia2(file);
       setPreviewMedia2(URL.createObjectURL(file));
     }
   };
@@ -164,7 +174,7 @@ export default function SuccessStoryForm({
        * VALIDASI HERO
        * ==========================================
        */
-      if (!selectedHero && !finalHeroUrl) {
+      if (!selectedHero && !finalHeroUrl && !heroMedia) {
         throw new Error("Hero Image wajib diunggah.");
       }
 
@@ -198,7 +208,7 @@ export default function SuccessStoryForm({
       if (newMedia1Url) finalMedia1Url = newMedia1Url;
       if (newMedia2Url) finalMedia2Url = newMedia2Url;
 
-      if (!finalHeroUrl) {
+      if (!finalHeroUrl && !heroMedia) {
         throw new Error("Hero Image gagal mendapatkan URL.");
       }
 
@@ -211,9 +221,12 @@ export default function SuccessStoryForm({
 
       await onSubmit({
         ...values,
-        heroImageUrl: finalHeroUrl,
-        media1Url: finalMedia1Url || undefined,
-        media2Url: finalMedia2Url || undefined,
+        heroMediaAssetId: heroMedia?.id,
+        media1AssetId: libraryMedia1?.id,
+        media2AssetId: libraryMedia2?.id,
+        heroImageUrl: heroMedia ? undefined : finalHeroUrl,
+        media1Url: libraryMedia1 ? undefined : finalMedia1Url || undefined,
+        media2Url: libraryMedia2 ? undefined : finalMedia2Url || undefined,
       });
 
       console.timeEnd("🌐 SUCCESS_STORY_API");
@@ -253,6 +266,10 @@ export default function SuccessStoryForm({
                       <ImageIcon className="h-4 w-4 text-muted-foreground" />
                       Hero Image Banner (Wajib)
                     </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose Hero Image Banner from Media Library" disabled={isCurrentlySubmitting} onSelect={(asset) => { setSelectedHero(undefined); setHeroMedia(asset); setPreviewHero(asset.url); }} />
+  {heroMedia && <Button type="button" variant="ghost" size="sm" disabled={isCurrentlySubmitting} onClick={() => { setHeroMedia(null); setPreviewHero(initialData?.heroImageUrl || null); }}>Cancel selection</Button>}
+</div>
                     <FormControl>
                       <ImageCropper
                         aspectRatio={21 / 9}
@@ -299,6 +316,10 @@ export default function SuccessStoryForm({
                       <Video className="h-4 w-4 text-muted-foreground" />
                       Media 1 (Foto / Video Opsional)
                     </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose Media 1 from Media Library" disabled={isCurrentlySubmitting} onSelect={(asset) => { setSelectedMedia1(undefined); setLibraryMedia1(asset); setPreviewMedia1(asset.url); }} />
+  {libraryMedia1 && <Button type="button" variant="ghost" size="sm" disabled={isCurrentlySubmitting} onClick={() => { setLibraryMedia1(null); setPreviewMedia1(initialData?.media1Url || null); }}>Cancel selection</Button>}
+</div>
                     <FormControl>
                       <ImageCropper
                         aspectRatio={3 / 4}
@@ -311,9 +332,9 @@ export default function SuccessStoryForm({
                           {previewMedia1 ? (
                             <>
                               {/* ✨ LOGIKA BARU: Cek dari tipe file asli, BUKAN dari kata 'blob' */}
-                              {selectedMedia1?.type?.startsWith("video/") ||
+                              {!libraryMedia1 && (selectedMedia1?.type?.startsWith("video/") ||
                               previewMedia1.endsWith(".mp4") ||
-                              previewMedia1.includes("video") ? (
+                              previewMedia1.includes("video")) ? (
                                 <video
                                   src={previewMedia1}
                                   autoPlay
@@ -360,6 +381,10 @@ export default function SuccessStoryForm({
                       <Video className="h-4 w-4 text-muted-foreground" />
                       Media 2 (Foto / Video Opsional)
                     </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose Media 2 from Media Library" disabled={isCurrentlySubmitting} onSelect={(asset) => { setSelectedMedia2(undefined); setLibraryMedia2(asset); setPreviewMedia2(asset.url); }} />
+  {libraryMedia2 && <Button type="button" variant="ghost" size="sm" disabled={isCurrentlySubmitting} onClick={() => { setLibraryMedia2(null); setPreviewMedia2(initialData?.media2Url || null); }}>Cancel selection</Button>}
+</div>
                     <FormControl>
                       <ImageCropper
                         aspectRatio={3 / 4}
@@ -370,9 +395,9 @@ export default function SuccessStoryForm({
                           {previewMedia2 ? (
                             <>
                               {/* ✨ LOGIKA BARU: Cek dari tipe file asli, BUKAN dari kata 'blob' */}
-                              {selectedMedia2?.type?.startsWith("video/") ||
+                              {!libraryMedia2 && (selectedMedia2?.type?.startsWith("video/") ||
                               previewMedia2.endsWith(".mp4") ||
-                              previewMedia2.includes("video") ? (
+                              previewMedia2.includes("video")) ? (
                                 <video
                                   src={previewMedia2}
                                   autoPlay

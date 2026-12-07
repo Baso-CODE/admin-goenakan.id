@@ -87,7 +87,7 @@ export default function ProductFormV2({
   isSubmitting?: boolean;
 }) {
   // Panggil Custom Hook
-  const { form, submit, state, setters, handlers } = useProductFormV2(onSubmit);
+  const { form, submit, state, setters, handlers } = useProductFormV2(onSubmit, true);
 
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [itemCategoryOpen, setItemCategoryOpen] = useState(false);
@@ -2210,6 +2210,8 @@ export default function ProductFormV2({
                         <div className="space-y-8">
                           {state.combinations.length > 0 ? (
                             <VariantList
+                              key={state.variantMediaRevision}
+                              onChangeImageEntries={setters.setVariantImageEntries}
                               combinations={state.combinations}
                               variantMetas={state.variantMetas}
                               onUpdateVariantMeta={

@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker } from "@/components/media-library/media-library";
 import {
   FormField,
   FormItem,
@@ -19,6 +20,7 @@ export interface ImageMeta {
   isFeatured: boolean;
   isNew: boolean;
   id?: string;
+  mediaAssetId?: string;
 }
 
 export interface ImageItem extends ImageMeta {
@@ -68,6 +70,7 @@ export function UploadImages({
     const metadataForForm = imageItems.map((item) => ({
       isFeatured: item.isFeatured,
       altText: item.altText,
+      mediaAssetId: item.mediaAssetId,
     }));
 
     onFilesChange(filesToUpload);
@@ -206,7 +209,7 @@ export function UploadImages({
     const itemToRemove = imageItems.find(
       (item) => item.tempId === tempIdToRemove,
     );
-    if (itemToRemove && itemToRemove.isNew) {
+    if (itemToRemove?.url.startsWith("blob:")) {
       URL.revokeObjectURL(itemToRemove.url);
     }
     setImageItems((prev) =>
@@ -228,7 +231,7 @@ export function UploadImages({
     (tempId: string | number, patch: Partial<ImageMeta>) => {
       setImageItems((prev) =>
         prev.map((item) =>
-          item.tempId === tempId ? { ...item, ...patch } : item,
+          item.tempId === tempId ? { ...item, ...patch } : patch.isFeatured ? { ...item, isFeatured: false } : item,
         ),
       );
     },
@@ -266,6 +269,12 @@ export function UploadImages({
               </span>
             </FormLabel>
 
+            <MediaLibraryPicker label="Choose from Media Library" disabled={imageItems.length >= max} onSelect={(asset) => {
+              if (imageItems.length >= max) return;
+              const tempId = tempIdCounter + 1;
+              setTempIdCounter(tempId);
+              setImageItems((prev) => [...prev, { tempId, url: asset.url, mediaAssetId: asset.id, altText: asset.altText || "", isFeatured: false, isNew: false }]);
+            }} />
             {/* Area Pratinjau Gambar / Dropzone */}
             <div
               onDragOver={handleZoneDragOver}

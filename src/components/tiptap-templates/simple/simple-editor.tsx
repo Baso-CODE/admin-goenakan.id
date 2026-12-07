@@ -103,6 +103,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ImageCropper } from "@/helper/image-cropper";
 import { useApi } from "@/hooks/useApi";
+import { MediaLibraryPicker } from "@/components/media-library/media-library";
 import { Table } from "@tiptap/extension-table";
 
 // =========================================================================
@@ -350,6 +351,21 @@ const CustomCroppedImageUploadButton = ({
 };
 
 // ─── TOOLBAR COMPONENTS ───
+const LibraryImageButton = () => {
+  const { editor } = useCurrentEditor();
+  if (!editor) return null;
+  return (
+    <MediaLibraryPicker
+      onSelect={(asset) => {
+        editor.chain().focus().setImage({
+          src: asset.url,
+          alt: asset.altText ?? asset.originalName,
+        }).run();
+      }}
+    />
+  );
+};
+
 const MainToolbarContent = ({
   onHighlighterClick,
   onLinkClick,
@@ -410,6 +426,7 @@ const MainToolbarContent = ({
       <ToolbarSeparator />
       <ToolbarGroup>
         <CustomCroppedImageUploadButton customUploadFn={customUploadFn} />{" "}
+        <LibraryImageButton />
         <ImageControls />
       </ToolbarGroup>
       <Spacer />

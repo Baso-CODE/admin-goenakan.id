@@ -282,6 +282,10 @@ export const SIDEBAR_MENU: SidebarSection[] = [
         icon: "content",
         children: [
           {
+            title: "Media Library",
+            routeUrl: "/super-admin/media-library",
+          },
+          {
             title: "Hero Images",
             routeUrl: "/super-admin/content/heros",
           },

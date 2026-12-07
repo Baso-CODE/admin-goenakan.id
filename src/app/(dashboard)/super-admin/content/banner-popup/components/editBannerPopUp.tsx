@@ -52,6 +52,9 @@ export default function EditPopupBanner() {
     setIsSaving(true);
     try {
       const formData = new FormData();
+      if (data.desktopMediaAssetId) formData.append("desktopMediaAssetId", data.desktopMediaAssetId);
+      if (data.mobileMediaAssetId) formData.append("mobileMediaAssetId", data.mobileMediaAssetId);
+
 
       formData.append("title", data.title);
       if (data.altText) formData.append("altText", data.altText);
