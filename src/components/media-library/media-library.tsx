@@ -2,6 +2,8 @@
 
 import { Button } from "@/components/ui/button";
 import { MediaUsageButton } from "./media-usage-button";
+import { MediaImportButton } from "./media-import-button";
+import { MEDIA_CATEGORIES, groupLabels, isMediaCategory, mediaListPath, type MediaCategory } from "./media-category-policy";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/hooks/useApi";
@@ -13,9 +15,9 @@ import { toast } from "sonner";
 export type MediaAsset = {
   id: string; url: string; originalName: string; format: string;
   bytes: number; width: number; height: number; altText: string | null;
-  archivedAt: string | null; createdAt: string;
+  archivedAt: string | null; createdAt: string; groups?: string[];
 };
-type MediaList = { data: MediaAsset[]; meta: { page: number; total: number; totalPages: number } };
+type MediaList = { data: MediaAsset[]; meta: { page: number; total: number; totalPages: number; unsupportedReferences?: number } };
 const ENDPOINT = "/admin/media-library";
 
 function useMediaPermissions() {
@@ -23,7 +25,7 @@ function useMediaPermissions() {
   const permissions = session?.user?.permissions ?? [];
   const isSuperAdmin = session?.user?.role === "SUPER_ADMIN";
   const allowed = (action: string) => isSuperAdmin || permissions.includes(`${action}_media_asset`);
-  return { status, read: allowed("read"), create: allowed("create"), update: allowed("update") };
+  return { status, isSuperAdmin, read: allowed("read"), create: allowed("create"), update: allowed("update") };
 }
 
 async function getData<T>(response: Response): Promise<T> {
@@ -48,6 +50,7 @@ function AssetCard({ asset, canUpdate, busy, onUpdate, onSelect }: {
     <div className="space-y-2 p-3">
       <p className="truncate text-sm font-medium" title={asset.originalName}>{asset.originalName}</p>
       <p className="text-xs text-muted-foreground">{asset.width} × {asset.height} · {Math.max(1, Math.round(asset.bytes / 1024))} KB · {asset.format.toUpperCase()}</p>
+      {!onSelect && asset.groups && <div className="flex flex-wrap gap-1" aria-label="Detected public sources">{groupLabels(asset.groups)?.map(label => <span key={label} className="rounded-full border bg-muted px-2 py-0.5 text-xs text-muted-foreground">{label}</span>)}</div>}
       {onSelect ? <Button type="button" className="w-full" onClick={() => onSelect(asset)}>Use image</Button> : <>
         {canUpdate && <div className="space-y-1">
           <label className="text-xs" htmlFor={`alt-${asset.id}`}>Alt text</label>
@@ -75,6 +78,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [archived, setArchived] = useState(false);
+  const [category, setCategory] = useState<MediaCategory>("standard");
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
   const [result, setResult] = useState<MediaList | null>(null);
@@ -82,7 +86,9 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const categoryNextAt = useRef(0);
   const picker = Boolean(onSelect);
+  const allowClassified = !picker && permission.isSuperAdmin;
 
   useEffect(() => {
     if (permission.status !== "authenticated" || !permission.read) return;
@@ -91,7 +97,18 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
     const params = new URLSearchParams({ page: String(page), limit: "24", q: query, status: !picker && archived ? "archived" : "active" });
     void (async () => {
       try {
-        const data = await getData<MediaList>(await fetchApi(`${ENDPOINT}?${params}`, { signal: controller.signal, cache: "no-store" }));
+        const classified = allowClassified && category !== "standard";
+        if (classified) {
+          const delay = Math.max(0, categoryNextAt.current - Date.now());
+          if (delay) await new Promise<void>(resolve => setTimeout(resolve, delay));
+          if (controller.signal.aborted) return;
+        }
+        let data: MediaList;
+        try {
+          data = await getData<MediaList>(await fetchApi(mediaListPath(params, category, allowClassified), classified ? { signal: controller.signal } : { signal: controller.signal, cache: "no-store" }));
+        } finally {
+          if (classified) categoryNextAt.current = Date.now() + 2200;
+        }
         if (!controller.signal.aborted) {
           if (page > data.meta.totalPages) setPage(data.meta.totalPages);
           else setResult(data);
@@ -101,7 +118,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
       } finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => controller.abort();
-  }, [permission.status, permission.read, fetchApi, page, query, archived, picker, reload]);
+  }, [permission.status, permission.read, fetchApi, page, query, archived, picker, reload, category, allowClassified]);
 
   async function uploadFile(file: File) {
     if (!permission.create || busy) return;
@@ -113,7 +130,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
       const body = new FormData(); body.append("image", file);
       const data = await getData<{ data: MediaAsset; reused: boolean }>(await fetchApi(ENDPOINT, { method: "POST", body }));
       toast.success(data.reused ? "Image already in library" : "Image uploaded");
-      setArchived(false); setDraft(""); setQuery(""); setPage(1); setReload((n) => n + 1);
+      setCategory("standard"); setArchived(false); setDraft(""); setQuery(""); setPage(1); setReload((n) => n + 1);
       if (onSelect) onSelect(data.data);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Upload failed"); }
     finally { setBusy(false); }
@@ -138,11 +155,20 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
         <Button type="button" variant="outline" onClick={() => { setPage(1); setQuery(draft.trim()); }}><Search className="mr-1 h-4 w-4" />Search</Button>
       </div>
       {!picker && <Button type="button" variant="outline" onClick={() => { setArchived((v) => !v); setPage(1); }}>{archived ? "Show active" : "Show archived"}</Button>}
+      {!picker && permission.isSuperAdmin && permission.create && <MediaImportButton disabled={busy} onChanged={() => { setCategory("standard"); setArchived(false); setDraft(""); setQuery(""); setPage(1); setReload((n) => n + 1); }} />}
       {permission.create && <>
         <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void uploadFile(file); }} />
         <Button type="button" disabled={busy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 h-4 w-4" />{busy ? "Processing..." : "Upload image"}</Button>
       </>}
     </div>
+    {allowClassified && <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+      <label htmlFor="media-source-category" className="text-sm font-medium">Filter by source</label>
+      <select id="media-source-category" className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm" value={category} disabled={loading || busy} onChange={e => { if (isMediaCategory(e.target.value)) { setPage(1); setCategory(e.target.value); } }}>
+        {MEDIA_CATEGORIES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+      </select>
+      {category !== "standard" && <Button type="button" size="sm" variant="outline" onClick={() => { setPage(1); setCategory("standard"); }}>Standard view</Button>}
+      {category !== "standard" && <p className="w-full text-xs text-muted-foreground">Labels reflect exact matches in supported public sources. Unclassified does not mean unused. {result?.meta.unsupportedReferences !== undefined && `${result.meta.unsupportedReferences} unsupported source references during scan.`} Scans share the import cooldown; retry after a few seconds if busy.</p>}
+    </div>}
     {!picker && <p className="text-xs text-muted-foreground">{archived ? "Archived images remain available at existing URLs." : "Upload public marketing images only. Archiving never removes existing files from Cloudinary."}</p>}
     {loading ? <p role="status" className="py-10 text-center text-sm">Loading media...</p> : error ? <div role="alert" className="space-y-2 rounded-md border p-4"><p>{error}</p><Button type="button" variant="outline" onClick={() => setReload((n) => n + 1)}>Retry</Button></div> : result && result.data.length ? <>
       <p className="text-sm text-muted-foreground">{result.meta.total} images</p>
