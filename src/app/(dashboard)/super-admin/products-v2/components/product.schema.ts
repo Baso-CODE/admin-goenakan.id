@@ -48,6 +48,19 @@ export const videoMetaSchema = z.object({
 });
 
 export const productSchema = z.object({
+  variantImageEntries: z
+    .array(
+      z.object({
+        variantIndex: z.number(),
+        attributeValueIds: z.array(z.string()),
+        fileIndex: z.number().optional(),
+        mediaAssetId: z.string().optional(),
+        altText: z.string().optional(),
+        isFeatured: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+
   name: z.string().min(2),
   name_en: z
     .string()
@@ -80,6 +93,7 @@ export const productSchema = z.object({
       z.object({
         isFeatured: z.boolean().optional(),
         altText: z.string().optional(),
+        mediaAssetId: z.string().optional(),
       }),
     )
     .optional(),
