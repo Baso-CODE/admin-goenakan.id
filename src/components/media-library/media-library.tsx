@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaUsageButton } from "./media-usage-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/hooks/useApi";
@@ -58,6 +59,7 @@ function AssetCard({ asset, canUpdate, busy, onUpdate, onSelect }: {
             try { await navigator.clipboard.writeText(asset.url); toast.success("Image URL copied"); }
             catch { toast.error("Unable to copy URL"); }
           }}><Copy className="mr-1 h-3.5 w-3.5" />Copy URL</Button>
+          <MediaUsageButton asset={asset} />
           {canUpdate && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void onUpdate(asset.id, { archived: !asset.archivedAt })}>
             {asset.archivedAt ? <RotateCcw className="mr-1 h-3.5 w-3.5" /> : <Archive className="mr-1 h-3.5 w-3.5" />}{asset.archivedAt ? "Restore" : "Archive"}
           </Button>}
