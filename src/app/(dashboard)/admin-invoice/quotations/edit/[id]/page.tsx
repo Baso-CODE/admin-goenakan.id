@@ -129,6 +129,7 @@ export default function EditQuotationPage() {
       payload.items = payload.items.map((item: any, index: number) => ({
         ...item,
         imageUploadExpected: Boolean(itemImages[index]),
+        imageMediaAssetId: item.imageMediaAssetId || undefined,
       }));
 
       const formData = new FormData();

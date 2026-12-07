@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Form,
@@ -44,6 +45,8 @@ export default function ProductCategoryForm({
   isSubmitting?: boolean;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
+  const [selectedMedia, setSelectedMedia] = useState<MediaAsset | null>(null);
+  useEffect(() => () => { if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview); }, [preview]);
 
   const form = useForm<ProductCategoryFormValues>({
     resolver: zodResolver(productCategorySchema),
@@ -61,7 +64,8 @@ export default function ProductCategoryForm({
         name_en: initialData.name_en || "",
         isActive: initialData.isActive !== undefined ? initialData.isActive : true,
       });
-      if (initialData.image) setPreview(initialData.image);
+      setSelectedMedia(null);
+      setPreview(initialData.image || null);
     }
   }, [initialData, form]);
 
@@ -71,10 +75,10 @@ export default function ProductCategoryForm({
   ) => {
     const file = e.target.files?.[0];
     if (file) {
+      setSelectedMedia(null);
       onChange(file);
-      const reader = new FileReader();
-      reader.onloadend = () => setPreview(reader.result as string);
-      reader.readAsDataURL(file);
+      setPreview(URL.createObjectURL(file));
+      e.target.value = "";
     }
   };
 
@@ -84,7 +88,9 @@ export default function ProductCategoryForm({
     if (values.name_en) {
       formData.append("name_en", values.name_en);
     }
-    if (values.image instanceof File) {
+    if (selectedMedia) {
+      formData.append("imageMediaAssetId", selectedMedia.id);
+    } else if (values.image instanceof File) {
       formData.append("image", values.image);
     }
     formData.append("isActive", String(values.isActive ?? true));
@@ -166,6 +172,17 @@ export default function ProductCategoryForm({
                       <ImageIcon className="h-4 w-4 text-muted-foreground" />
                       Category Image
                     </FormLabel>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <MediaLibraryPicker label="Choose from Media Library" disabled={isLoading || isSubmitting} onSelect={(asset) => {
+                        form.setValue("image", undefined);
+                        setSelectedMedia(asset);
+                        setPreview(asset.url);
+                      }} />
+                      {selectedMedia && <Button type="button" variant="ghost" size="sm" disabled={isLoading || isSubmitting} onClick={() => {
+                        setSelectedMedia(null);
+                        setPreview(initialData?.image || null);
+                      }}>Cancel selection</Button>}
+                    </div>
                     <div className="space-y-4">
                       {preview && (
                         <div className="relative w-full aspect-video md:w-64 border rounded-lg overflow-hidden bg-stone-100">
@@ -178,7 +195,8 @@ export default function ProductCategoryForm({
                           <button
                             type="button"
                             onClick={() => {
-                              setPreview(null);
+                              setPreview(selectedMedia ? initialData?.image || null : null);
+                              setSelectedMedia(null);
                               form.setValue("image", undefined);
                             }}
                             className="absolute top-2 right-2 bg-red-500 text-white p-1 rounded-full hover:bg-red-600">

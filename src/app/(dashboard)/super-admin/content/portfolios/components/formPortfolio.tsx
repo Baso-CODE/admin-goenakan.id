@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -79,6 +80,7 @@ export default function PortfolioForm({
 
   const [preview, setPreview] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | undefined>(undefined);
+  const [selectedMedia, setSelectedMedia] = useState<MediaAsset | null>(null);
 
   const form = useForm<PortfolioFormValues>({
     resolver: zodResolver(portfolioSchema) as Resolver<PortfolioFormValues>,
@@ -141,6 +143,7 @@ export default function PortfolioForm({
 
   // ✨ Handle File Change disederhanakan untuk menerima File dari Cropper
   const handleFileChange = (file: File, fieldChange: (value: any) => void) => {
+    setSelectedMedia(null);
     setSelectedFile(file);
     fieldChange(file); // Update state react-hook-form
     const objectUrl = URL.createObjectURL(file);
@@ -149,6 +152,7 @@ export default function PortfolioForm({
 
   const handleSubmit = (values: PortfolioFormValues) => {
     const formData = new FormData();
+    if (selectedMedia) formData.append("imageMediaAssetId", selectedMedia.id);
 
     formData.append("title_id", values.title_id);
     if (values.title_en) formData.append("title_en", values.title_en);
@@ -199,6 +203,10 @@ export default function PortfolioForm({
                         <ImageIcon className="h-4 w-4 text-[#C4A48E]" />
                         Project Image {initialData ? "(Optional)" : "*"}
                       </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose project image from Media Library" disabled={isLoading || isSubmitting} onSelect={(asset) => { setSelectedFile(undefined); setSelectedMedia(asset); setPreview(asset.url); }} />
+  {selectedMedia && <Button type="button" variant="ghost" size="sm" disabled={isLoading || isSubmitting} onClick={() => { setSelectedMedia(null); setPreview(initialData?.image || null); }}>Cancel selection</Button>}
+</div>
                       <FormControl>
                         <ImageCropper
                           aspectRatio={4 / 5}

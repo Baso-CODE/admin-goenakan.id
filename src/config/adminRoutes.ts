@@ -454,6 +454,13 @@ export const ADMIN_ROUTES: AdminRoute[] = [
   },
 
   {
+    title: "Media Library",
+    url: "/super-admin/media-library",
+    permission: "read_media_asset",
+    section: "Marketing & Content",
+    group: "Web Content",
+  },
+  {
     title: "Newsletter Subscribers",
     url: "/super-admin/newsletter-subscribers",
     permission: "read_newsletter_subscriber",

@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker } from "@/components/media-library/media-library";
 import {
   Form,
   FormControl,
@@ -30,6 +31,7 @@ const ImageSchema = z.object({
   file: z.any().optional(),
   _isDeleted: z.boolean().optional(),
   fileIndex: z.number().nullable().optional(),
+  mediaAssetId: z.string().optional(),
 });
 
 const VariantSchema = z.object({
@@ -423,6 +425,11 @@ export default function FormUpdateVariants({
                       <ImageIcon className="h-4 w-4 text-indigo-600" /> Variant
                       Media
                     </div>
+                    <MediaLibraryPicker label="Choose from Media Library" disabled={isSubmitting} onSelect={(asset) => {
+                      const images = form.getValues(`variants.${index}.images`) ?? [];
+                      form.setValue(`variants.${index}.images`, [...images, { url: asset.url, mediaAssetId: asset.id,
+                        altText: asset.altText || "", isFeatured: !images.some((image) => !image._isDeleted) }], { shouldDirty: true });
+                    }} />
                     <Input
                       type="file"
                       accept="image/*"

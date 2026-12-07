@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,6 +43,9 @@ import { z } from "zod";
 
 // === SCHEMA ===
 const popupBannerSchema = z.object({
+  desktopMediaAssetId: z.string().optional(),
+  mobileMediaAssetId: z.string().optional(),
+
   title: z.string().min(3, "Title must be at least 3 characters"),
   altText: z.string().optional(),
   linkUrl: z.string().optional(),
@@ -87,6 +91,8 @@ export default function PopupBannerForm({
     initialData?.mobileImageUrl || null,
   );
 
+  const [desktopMedia, setDesktopMedia] = useState<MediaAsset | null>(null);
+  const [mobileMedia, setMobileMedia] = useState<MediaAsset | null>(null);
   const [selectedFiles, setSelectedFiles] = useState<{
     desktop?: File;
     mobile?: File;
@@ -133,6 +139,7 @@ export default function PopupBannerForm({
     const file = e.target.files?.[0];
     if (file) {
       // 1. Simpan File ke State Local
+      if (type === "desktop") setDesktopMedia(null); else setMobileMedia(null);
       setSelectedFiles((prev) => ({ ...prev, [type]: file }));
 
       // 2. Update Form State (agar validasi berjalan)
@@ -146,7 +153,7 @@ export default function PopupBannerForm({
   };
 
   const handleSubmit = (values: PopupBannerFormValues) => {
-    onSubmit(values, selectedFiles);
+    onSubmit({ ...values, desktopMediaAssetId: desktopMedia?.id, mobileMediaAssetId: mobileMedia?.id }, selectedFiles);
   };
 
   return (
@@ -176,6 +183,10 @@ export default function PopupBannerForm({
                         Desktop Image{" "}
                         {initialData ? "(Optional)" : "(Required)"}
                       </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose desktop popup image from Media Library" disabled={isLoading || isSubmitting} onSelect={(asset) => { setSelectedFiles((prev) => ({ ...prev, desktop: undefined })); setDesktopMedia(asset); setDesktopPreview(asset.url); }} />
+  {desktopMedia && <Button type="button" variant="ghost" size="sm" disabled={isLoading || isSubmitting} onClick={() => { setDesktopMedia(null); setDesktopPreview(initialData?.desktopImageUrl || null); }}>Cancel selection</Button>}
+</div>
                       <FormControl>
                         <label className="relative w-full h-48 border-2 border-dashed border-stone-300 bg-stone-50 hover:bg-stone-100 transition-colors cursor-pointer flex flex-col items-center justify-center overflow-hidden group block rounded-xl shadow-sm">
                           {desktopPreview ? (
@@ -237,6 +248,10 @@ export default function PopupBannerForm({
                         <Smartphone className="h-4 w-4 text-purple-600" />
                         Mobile Image {initialData ? "(Optional)" : "(Required)"}
                       </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose mobile popup image from Media Library" disabled={isLoading || isSubmitting} onSelect={(asset) => { setSelectedFiles((prev) => ({ ...prev, mobile: undefined })); setMobileMedia(asset); setMobilePreview(asset.url); }} />
+  {mobileMedia && <Button type="button" variant="ghost" size="sm" disabled={isLoading || isSubmitting} onClick={() => { setMobileMedia(null); setMobilePreview(initialData?.mobileImageUrl || null); }}>Cancel selection</Button>}
+</div>
                       <FormControl>
                         <label className="relative w-full h-48 border-2 border-dashed border-stone-300 bg-stone-50 hover:bg-stone-100 transition-colors cursor-pointer flex flex-col items-center justify-center overflow-hidden group block rounded-xl shadow-sm">
                           {mobilePreview ? (

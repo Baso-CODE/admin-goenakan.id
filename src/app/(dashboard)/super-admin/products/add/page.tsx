@@ -110,7 +110,12 @@ export default function AddProductPage() {
           } else if (side.imageId.startsWith("index-")) {
             const fileIndex = parseInt(side.imageId.replace("index-", ""));
             // The file images are placed after the size-default images in the DB insert
-            createdImage = result.images[sizeDefaultSides.length + fileIndex];
+            const localPositions = cleanImagesMetadata.flatMap((meta, index) =>
+              !("url" in meta && meta.url) && !("mediaAssetId" in meta && meta.mediaAssetId) ? [index] : [],
+            );
+            // New ordered gallery includes reused assets among uploaded files.
+            const position = localPositions[fileIndex];
+            if (position !== undefined) createdImage = result.images[position];
           }
 
           if (!createdImage) continue;

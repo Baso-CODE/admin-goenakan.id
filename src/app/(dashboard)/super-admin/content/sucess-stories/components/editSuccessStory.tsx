@@ -141,7 +141,7 @@ export default function EditSuccessStory() {
     console.time("🌐 UPDATE_SUCCESS_STORY_REQUEST");
 
     try {
-      if (!data.heroImageUrl) {
+      if (!data.heroImageUrl && !data.heroMediaAssetId) {
         throw new Error("Hero Image wajib tersedia.");
       }
 
@@ -157,9 +157,12 @@ export default function EditSuccessStory() {
         sideContentHtmlId: data.sideContentHtmlId || null,
         mainContentHtmlId: data.mainContentHtmlId || null,
 
-        heroImageUrl: data.heroImageUrl,
-        media1Url: data.media1Url || null,
-        media2Url: data.media2Url || null,
+        heroMediaAssetId: data.heroMediaAssetId,
+        media1AssetId: data.media1AssetId,
+        media2AssetId: data.media2AssetId,
+        heroImageUrl: data.heroMediaAssetId ? undefined : data.heroImageUrl,
+        media1Url: data.media1AssetId ? undefined : data.media1Url || null,
+        media2Url: data.media2AssetId ? undefined : data.media2Url || null,
       };
 
       console.log("📤 Update Success Story:", {

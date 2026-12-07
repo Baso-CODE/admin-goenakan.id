@@ -28,6 +28,8 @@ import ClientAddForm from "@/app/(dashboard)/super-admin/clients/components/addC
 import { ClientAddModal } from "@/app/(dashboard)/super-admin/clients/components/clientAddmodal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker } from "@/components/media-library/media-library";
+import { useSession } from "next-auth/react";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -117,6 +119,7 @@ const quotationSchema = z.object({
     .array(
       z.object({
         isManualProduct: z.boolean().default(false),
+        imageMediaAssetId: z.string().uuid().or(z.literal("")).optional(),
         productId: z.string().optional(),
         variantId: z.string().optional(),
         selectedAttributes: z.record(z.string(), z.any()).optional(),
@@ -252,6 +255,16 @@ function ItemRow({
   const [expanded, setExpanded] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { data: mediaSession } = useSession();
+  const canReadMedia = mediaSession?.user?.role === "SUPER_ADMIN" ||
+    (mediaSession?.user?.permissions ?? []).includes("read_media_asset");
+  const selectedMediaId = form.watch(`items.${index}.imageMediaAssetId`);
+  const [libraryImage, setLibraryImage] = useState<{ id: string; url: string } | null>(null);
+  const libraryPreviewUrl = libraryImage && libraryImage.id === selectedMediaId ? libraryImage.url : null;
+  const clearLibrarySelection = () => {
+    form.setValue(`items.${index}.imageMediaAssetId`, "", { shouldDirty: true });
+    setLibraryImage(null);
+  };
 
   const [openCombobox, setOpenCombobox] = useState(false);
 
@@ -334,9 +347,9 @@ function ItemRow({
       setPreviewUrl(url);
       return () => URL.revokeObjectURL(url);
     } else {
-      setPreviewUrl(null);
+      setPreviewUrl(libraryPreviewUrl);
     }
-  }, [imageFile]);
+  }, [imageFile, libraryPreviewUrl]);
 
   const handleAttributeToggle = (attributeId: string, valueId: string) => {
     if (isManualProduct || !selectedProduct || !variantSelector) {
@@ -957,6 +970,17 @@ function ItemRow({
             <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5 block">
               Referensi Gambar (Opsional)
             </label>
+            {canReadMedia && (
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <MediaLibraryPicker label="Choose from Media Library" onSelect={(asset) => {
+                  onImageChange(index, null);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                  setLibraryImage({ id: asset.id, url: asset.url });
+                  form.setValue(`items.${index}.imageMediaAssetId`, asset.id, { shouldDirty: true });
+                }} />
+                {libraryPreviewUrl && <span className="text-[10px] text-blue-600">Gambar library siap disimpan</span>}
+              </div>
+            )}
             {!previewUrl ? (
               <button
                 type="button"
@@ -980,6 +1004,7 @@ function ItemRow({
                 <button
                   type="button"
                   onClick={() => {
+                    clearLibrarySelection();
                     onImageChange(index, null);
                     if (fileInputRef.current) fileInputRef.current.value = "";
                   }}
@@ -995,7 +1020,14 @@ function ItemRow({
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) onImageChange(index, file);
+                if (!file) return;
+                if (!file.type.startsWith("image/") || file.size <= 0 || file.size > 5 * 1024 * 1024) {
+                  toast.error("Gambar harus berupa file image maksimal 5MB");
+                  e.target.value = "";
+                  return;
+                }
+                clearLibrarySelection();
+                onImageChange(index, file);
               }}
             />
           </div>
@@ -1061,6 +1093,19 @@ export default function QuotationAddForm({
     control: form.control,
     name: "items",
   });
+
+  // Keep local files associated with the correct row after deletion.
+  const handleRemoveItem = (removedIndex: number) => {
+    remove(removedIndex);
+    setItemImages((prev) => {
+      const next: Record<number, File | null> = {};
+      for (const [key, file] of Object.entries(prev)) {
+        const index = Number(key);
+        if (index !== removedIndex) next[index > removedIndex ? index - 1 : index] = file;
+      }
+      return next;
+    });
+  };
 
   // === FETCH MASTER DATA ===
   const fetchMaster = async () => {
@@ -1149,6 +1194,7 @@ export default function QuotationAddForm({
       items: data.items.map((item, index) => ({
         ...item,
         imageUploadExpected: Boolean(itemImages[index]),
+        imageMediaAssetId: item.imageMediaAssetId || undefined,
       })),
       notes: getNotesStore(),
     };
@@ -1685,7 +1731,7 @@ export default function QuotationAddForm({
                   index={index}
                   products={products}
                   form={form}
-                  onRemove={() => remove(index)}
+                  onRemove={() => handleRemoveItem(index)}
                   canRemove={fields.length > 1}
                   onImageChange={handleImageChange}
                   imageFile={itemImages[index] ?? null}

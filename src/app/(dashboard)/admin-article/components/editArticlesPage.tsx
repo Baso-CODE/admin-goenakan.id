@@ -123,6 +123,13 @@ export default function EditArticle() {
         formData.append("seo", JSON.stringify(values.seo));
       }
 
+      if (values.coverMediaAssetId && !coverFile) {
+        formData.append("coverMediaAssetId", values.coverMediaAssetId);
+      }
+      if (values.coverMobileMediaAssetId && !coverMobileFile) {
+        formData.append("coverMobileMediaAssetId", values.coverMobileMediaAssetId);
+      }
+
       if (coverFile) {
         formData.append("coverFile", coverFile);
       }

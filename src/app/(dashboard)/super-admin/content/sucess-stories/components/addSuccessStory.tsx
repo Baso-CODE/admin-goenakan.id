@@ -40,7 +40,7 @@ export default function AddSuccessStory() {
        * VALIDASI
        * ==========================================
        */
-      if (!data.heroImageUrl) {
+      if (!data.heroImageUrl && !data.heroMediaAssetId) {
         throw new Error("Mohon unggah Hero Image terlebih dahulu.");
       }
 

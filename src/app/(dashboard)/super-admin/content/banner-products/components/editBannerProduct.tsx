@@ -49,6 +49,8 @@ export default function EditBannerProduct() {
     setIsSaving(true);
     try {
       const formData = new FormData();
+      if (data.imageMediaAssetId) formData.append("imageMediaAssetId", data.imageMediaAssetId);
+
 
       if (data.title) formData.append("title", data.title);
       if (data.subtitle) formData.append("subtitle", data.subtitle);

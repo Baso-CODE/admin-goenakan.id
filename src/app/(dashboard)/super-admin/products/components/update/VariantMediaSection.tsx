@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Loader2, Pencil, Plus, Star, X, Layers } from "lucide-react";
@@ -54,6 +55,7 @@ interface FormUpdateProductMediaProps {
   productId: string;
   initialData: Product | undefined;
   isSubmitting: boolean;
+  onAddLibraryImage?: (asset: MediaAsset) => Promise<void>;
   onAddImage: (
     file: File,
     onProgress?: (progress: number) => void,
@@ -324,6 +326,7 @@ export default function FormUpdateProductMedia({
   initialData,
   isSubmitting,
   onAddImage,
+  onAddLibraryImage,
   onAddMultipleImages,
   onDeleteImage,
   onAddVideo,
@@ -719,6 +722,9 @@ export default function FormUpdateProductMedia({
                 disabled={isSubmitting || isUploadingImage}
                 className="max-w-xs"
               />
+              {onAddLibraryImage && (
+                <MediaLibraryPicker label="Choose from Media Library" disabled={isSubmitting || isUploadingImage || !initialData} onSelect={(asset) => { void onAddLibraryImage(asset); }} />
+              )}
               <Button
                 type="button"
                 variant="outline"

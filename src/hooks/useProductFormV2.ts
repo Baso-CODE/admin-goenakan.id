@@ -13,6 +13,7 @@ import { toast } from "sonner";
 
 export function useProductFormV2(
   onSubmitProps: (data: ProductFormValues, files: any) => Promise<void>,
+  enableExplicitVariantMedia = false,
 ) {
   const { fetchApi, status } = useApi();
 
@@ -56,6 +57,8 @@ export function useProductFormV2(
   const [attributesList, setAttributesList] = useState<any[]>([]);
   const [variantMetas, setVariantMetas] = useState<any[]>([]);
   const [variantFilesMap, setVariantFilesMap] = useState<File[][]>([]);
+  const [variantImageEntries, setVariantImageEntries] = useState<NonNullable<ProductFormValues["variantImageEntries"]>>([]);
+  const [variantMediaRevision, setVariantMediaRevision] = useState(0);
   const [productImagesFiles, setProductImagesFiles] = useState<File[]>([]);
   const [isGenModalOpen, setIsGenModalOpen] = useState<boolean>(false);
   const [activeGroupFilters, setActiveGroupFilters] = useState<
@@ -165,6 +168,8 @@ export function useProductFormV2(
       setCombinations([]);
       setVariantMetas([]);
       setVariantFilesMap([]);
+      setVariantImageEntries([]);
+      setVariantMediaRevision((v) => v + 1);
       form.setValue("attributes", []);
       form.setValue("variantImagesMetadata", []);
     } else {
@@ -457,7 +462,9 @@ export function useProductFormV2(
 
     setVariantMetas(newVariantMetas);
     form.setValue("variantImagesMetadata", newVariantMetas);
-    setVariantFilesMap(finalCombos.map(() => []));
+    setVariantFilesMap([]);
+    setVariantImageEntries([]);
+    setVariantMediaRevision((v) => v + 1);
     setIsGenModalOpen(false);
   };
 
@@ -570,6 +577,7 @@ export function useProductFormV2(
         length: Number(values.length || 0),
         attributes: isCustomProduct ? attributeSelections : undefined,
         variantImagesMetadata: isCustomProduct ? variantMetas : [],
+        variantImageEntries: enableExplicitVariantMedia ? (isCustomProduct ? variantImageEntries : []) : undefined,
         priceTiers: mappedPriceTiers,
         createdAttributeIds,
       };
@@ -589,6 +597,8 @@ export function useProductFormV2(
     setCombinations([]);
     setVariantMetas([]);
     setVariantFilesMap([]);
+    setVariantImageEntries([]);
+    setVariantMediaRevision((v) => v + 1);
     form.setValue("variantImagesMetadata", []);
   };
 
@@ -662,6 +672,7 @@ export function useProductFormV2(
       attributeSelections,
       combinations,
       variantMetas,
+      variantMediaRevision,
       selectedCategoryId,
       selectedItemCategoryId,
       productImagesFiles,
@@ -689,6 +700,7 @@ export function useProductFormV2(
       setAttributesList,
       setVariantMetas,
       setVariantFilesMap,
+      setVariantImageEntries,
       setTagCategories,
       setIsGenModalOpen,
       setActiveGroupFilters,

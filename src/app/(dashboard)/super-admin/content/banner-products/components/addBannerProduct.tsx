@@ -19,7 +19,7 @@ export default function AddBannerProduct() {
     data: BannerProductFormValues,
     file?: File,
   ) => {
-    if (!file) {
+    if (!file && !data.imageMediaAssetId) {
       toast.error("Gambar banner wajib diunggah.");
       return;
     }
@@ -28,6 +28,8 @@ export default function AddBannerProduct() {
 
     try {
       const formData = new FormData();
+      if (data.imageMediaAssetId) formData.append("imageMediaAssetId", data.imageMediaAssetId);
+
 
       if (data.title) formData.append("title", data.title);
       if (data.subtitle) formData.append("subtitle", data.subtitle);
@@ -36,7 +38,7 @@ export default function AddBannerProduct() {
       formData.append("sortOrder", data.sortOrder.toString());
       formData.append("isActive", data.isActive.toString());
 
-      formData.append("image", file);
+      if (file) formData.append("image", file);
       const res = await fetchApi("/banner-products", {
         method: "POST",
         body: formData,

@@ -45,9 +45,9 @@ export default function EditHero() {
 
         // 2. UPDATE SET DATA: Masukkan juga URL gambar untuk Mobile dan Tablet
         setHeroData({
-          title: data.title,
-          altText: data.altText,
-          ctaText: data.ctaText,
+          title: data.titleId ?? data.title ?? "",
+          altText: data.altTextId ?? data.altText ?? "",
+          ctaText: data.ctaTextId ?? data.ctaText ?? "",
           ctaLink: data.ctaLink,
           displayOrder: data.displayOrder,
           isActive: data.isActive,
@@ -80,9 +80,13 @@ export default function EditHero() {
 
       // === GUNAKAN FORM DATA ===
       const formData = new FormData();
-      formData.append("title", data.title);
-      formData.append("altText", data.altText || "");
-      formData.append("ctaText", data.ctaText || "");
+      if (data.desktopMediaAssetId) formData.append("desktopMediaAssetId", data.desktopMediaAssetId);
+      if (data.mobileMediaAssetId) formData.append("mobileMediaAssetId", data.mobileMediaAssetId);
+      if (data.tabletMediaAssetId) formData.append("tabletMediaAssetId", data.tabletMediaAssetId);
+
+      formData.append("titleId", data.title);
+      formData.append("altTextId", data.altText || "");
+      formData.append("ctaTextId", data.ctaText || "");
       formData.append("ctaLink", data.ctaLink || "");
       formData.append("displayOrder", data.displayOrder.toString());
       formData.append("isActive", String(data.isActive));

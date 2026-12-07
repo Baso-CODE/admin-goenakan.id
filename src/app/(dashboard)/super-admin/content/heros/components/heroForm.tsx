@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -32,6 +33,10 @@ import {
 } from "lucide-react";
 
 const heroSchema = z.object({
+  desktopMediaAssetId: z.string().optional(),
+  mobileMediaAssetId: z.string().optional(),
+  tabletMediaAssetId: z.string().optional(),
+
   title: z.string().min(5, "Title must be at least 5 characters"),
   altText: z.string().optional(),
   ctaText: z.string().optional(),
@@ -76,8 +81,11 @@ export default function HeroForm({
   );
 
   const [selectedDesktop, setSelectedDesktop] = useState<File | undefined>();
+  const [desktopMedia, setDesktopMedia] = useState<MediaAsset | null>(null);
   const [selectedMobile, setSelectedMobile] = useState<File | undefined>();
+  const [mobileMedia, setMobileMedia] = useState<MediaAsset | null>(null);
   const [selectedTablet, setSelectedTablet] = useState<File | undefined>();
+  const [tabletMedia, setTabletMedia] = useState<MediaAsset | null>(null);
 
   const form = useForm<HeroFormValues>({
     resolver: zodResolver(heroSchema) as Resolver<HeroFormValues>,
@@ -101,12 +109,15 @@ export default function HeroForm({
   ) => {
     const objectUrl = URL.createObjectURL(file);
     if (type === "desktop") {
+      setDesktopMedia(null);
       setSelectedDesktop(file);
       setPreviewDesktop(objectUrl);
     } else if (type === "mobile") {
+      setMobileMedia(null);
       setSelectedMobile(file);
       setPreviewMobile(objectUrl);
     } else if (type === "tablet") {
+      setTabletMedia(null);
       setSelectedTablet(file);
       setPreviewTablet(objectUrl);
     }
@@ -130,7 +141,7 @@ export default function HeroForm({
   }, [initialData, form]);
 
   const handleSubmit = (values: HeroFormValues) => {
-    return onSubmit(values, {
+    return onSubmit({ ...values, desktopMediaAssetId: desktopMedia?.id, mobileMediaAssetId: mobileMedia?.id, tabletMediaAssetId: tabletMedia?.id }, {
       desktop: selectedDesktop,
       mobile: selectedMobile,
       tablet: selectedTablet,
@@ -139,14 +150,17 @@ export default function HeroForm({
 
   const handleRemoveFile = (type: "desktop" | "mobile" | "tablet") => {
     if (type === "desktop") {
+      setDesktopMedia(null);
       setSelectedDesktop(undefined);
-      setPreviewDesktop(null);
+      setPreviewDesktop(initialData?.imageUrl || null);
     } else if (type === "mobile") {
+      setMobileMedia(null);
       setSelectedMobile(undefined);
-      setPreviewMobile(null);
+      setPreviewMobile(initialData?.imageMobileUrl || null);
     } else if (type === "tablet") {
+      setTabletMedia(null);
       setSelectedTablet(undefined);
-      setPreviewTablet(null);
+      setPreviewTablet(initialData?.imageTabletUrl || null);
     }
   };
 
@@ -173,6 +187,10 @@ export default function HeroForm({
                     Desktop Hero Image{" "}
                     {initialData ? "(Optional)" : "(Required)"}
                   </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose desktop hero from Media Library" disabled={isCurrentlySubmitting} onSelect={(asset) => { setSelectedDesktop(undefined); setDesktopMedia(asset); setPreviewDesktop(asset.url); }} />
+  {desktopMedia && <Button type="button" variant="ghost" size="sm" disabled={isCurrentlySubmitting} onClick={() => { setDesktopMedia(null); setPreviewDesktop(initialData?.imageUrl || null); }}>Cancel selection</Button>}
+</div>
                   <FormControl>
                     <ImageCropper
                       aspectRatio={16 / 9}
@@ -220,6 +238,10 @@ export default function HeroForm({
                     <ImageIcon className="h-4 w-4 text-muted-foreground" />
                     Mobile Image {initialData ? "(Optional)" : "(Required)"}
                   </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose mobile hero from Media Library" disabled={isCurrentlySubmitting} onSelect={(asset) => { setSelectedMobile(undefined); setMobileMedia(asset); setPreviewMobile(asset.url); }} />
+  {mobileMedia && <Button type="button" variant="ghost" size="sm" disabled={isCurrentlySubmitting} onClick={() => { setMobileMedia(null); setPreviewMobile(initialData?.imageMobileUrl || null); }}>Cancel selection</Button>}
+</div>
                   <FormControl>
                     {/* ✨ Bungkus dengan ImageCropper, atur rasio 9/16 */}
                     <ImageCropper
@@ -268,6 +290,10 @@ export default function HeroForm({
                     <ImageIcon className="h-4 w-4 text-muted-foreground" />
                     Tablet Image (Optional)
                   </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose tablet hero from Media Library" disabled={isCurrentlySubmitting} onSelect={(asset) => { setSelectedTablet(undefined); setTabletMedia(asset); setPreviewTablet(asset.url); }} />
+  {tabletMedia && <Button type="button" variant="ghost" size="sm" disabled={isCurrentlySubmitting} onClick={() => { setTabletMedia(null); setPreviewTablet(initialData?.imageTabletUrl || null); }}>Cancel selection</Button>}
+</div>
                   <FormControl>
                     {/* ✨ Bungkus dengan ImageCropper, atur rasio 1/1 (Bisa diganti 4/3) */}
                     <ImageCropper

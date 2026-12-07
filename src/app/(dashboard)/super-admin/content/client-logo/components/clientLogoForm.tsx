@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -61,6 +62,7 @@ export default function ClientLogoForm({
   // === STATE FOR PREVIEW & FILE ===
   const [preview, setPreview] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | undefined>(undefined);
+  const [selectedMedia, setSelectedMedia] = useState<MediaAsset | null>(null);
 
   const form = useForm<ClientLogoFormValues>({
     resolver: zodResolver(clientLogoSchema) as Resolver<ClientLogoFormValues>,
@@ -97,6 +99,7 @@ export default function ClientLogoForm({
   ) => {
     const file = e.target.files?.[0];
     if (file) {
+      setSelectedMedia(null);
       setSelectedFile(file);
       fieldChange(file);
       const objectUrl = URL.createObjectURL(file);
@@ -106,6 +109,7 @@ export default function ClientLogoForm({
 
   const handleSubmit = (values: ClientLogoFormValues) => {
     const formData = new FormData();
+    if (selectedMedia) formData.append("logoMediaAssetId", selectedMedia.id);
     formData.append("name", values.name);
     formData.append("country", values.country);
     if (values.websiteUrl) formData.append("websiteUrl", values.websiteUrl);
@@ -144,6 +148,10 @@ export default function ClientLogoForm({
                         <ImageIcon className="h-4 w-4 text-[#C4A48E]" />
                         Brand Logo {initialData ? "(Optional)" : "(Required) *"}
                       </FormLabel>
+<div className="flex flex-wrap items-center gap-2 mb-2">
+  <MediaLibraryPicker label="Choose brand logo from Media Library" disabled={isLoading || isSubmitting} onSelect={(asset) => { setSelectedFile(undefined); setSelectedMedia(asset); setPreview(asset.url); }} />
+  {selectedMedia && <Button type="button" variant="ghost" size="sm" disabled={isLoading || isSubmitting} onClick={() => { setSelectedMedia(null); setPreview(initialData?.logo || null); }}>Cancel selection</Button>}
+</div>
                       <FormControl>
                         {/* Wadah label interaktif bergaya modern dengan garis putus-putus stone */}
                         <label className="relative w-full h-48 sm:h-56 rounded-xl border-2 border-dashed border-stone-300 bg-stone-50 hover:bg-stone-100 transition-colors cursor-pointer flex flex-col items-center justify-center overflow-hidden group block shadow-sm">

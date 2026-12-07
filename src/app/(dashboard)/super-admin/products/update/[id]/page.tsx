@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiUrl } from "@/helper/apiurl";
 import { isMockupImage } from "@/helper/mediaFilter";
 import { useApi } from "@/hooks/useApi";
+import type { MediaAsset } from "@/components/media-library/media-library";
 import { getSession } from "next-auth/react";
 import { ModelShapeValueInput } from "../../components/AttributeSelector";
 import FormUpdateAttributes from "../../components/update/AttributesSection";
@@ -147,7 +148,9 @@ export default function EditProductPage() {
         v.images?.forEach((img) => {
           if (img._isDeleted) return;
 
-          if (img.file && img.file instanceof File) {
+          if (img.mediaAssetId) {
+            variantImages.push({ mediaAssetId: img.mediaAssetId, altText: img.altText, isFeatured: img.isFeatured });
+          } else if (img.file && img.file instanceof File) {
             filesToUpload.push(img.file);
 
             variantImages.push({
@@ -434,6 +437,28 @@ export default function EditProductPage() {
       toast.error(
         err instanceof Error ? err.message : "Gagal memperbarui detail video",
       );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleAddLibraryImage = async (asset: MediaAsset): Promise<void> => {
+    if (status !== "authenticated" || isSubmitting || !id || !productData) return;
+    setIsSubmitting(true);
+    try {
+      const formData = new FormData();
+      formData.append("imageMediaAssetId", asset.id);
+      if (asset.altText) formData.append("altText", asset.altText);
+      const res = await fetchApi(`/products/${id}/image`, { method: "POST", body: formData });
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        throw new Error(error.message || "Gagal menambahkan gambar dari Media Library");
+      }
+      const updated = await res.json();
+      setProductData(updated);
+      toast.success("Gambar Media Library berhasil ditambahkan");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menambahkan gambar");
     } finally {
       setIsSubmitting(false);
     }
@@ -1261,6 +1286,7 @@ export default function EditProductPage() {
             }
             isSubmitting={isSubmitting}
             onAddImage={handleAddImage}
+            onAddLibraryImage={handleAddLibraryImage}
             onAddMultipleImages={handleAddMultipleImages}
             onDeleteImage={handleDeleteImage}
             onAddVideo={handleAddVideo}
