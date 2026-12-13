@@ -48,16 +48,26 @@ import { toast } from "sonner";
 // === Type Definitions ===
 type HeroSlide = {
   id: string;
-  title: string;
+
+  title?: string | null;
+  titleId?: string | null;
+  titleEn?: string | null;
+
   imageUrl: string;
-  altText?: string;
-  ctaText?: string;
-  ctaLink?: string;
+
+  altText?: string | null;
+  altTextId?: string | null;
+  altTextEn?: string | null;
+
+  ctaText?: string | null;
+  ctaTextId?: string | null;
+  ctaTextEn?: string | null;
+
+  ctaLink?: string | null;
   displayOrder: number;
   isActive: boolean;
   createdAt: string;
 };
-
 type Meta = {
   hasNext: boolean;
   hasPrevious: boolean;
@@ -117,7 +127,28 @@ export default function HeroTable() {
         throw new Error(result.message || "Failed to fetch slides data.");
       }
 
-      setSlides(result.data || []);
+      const normalizedSlides: HeroSlide[] = (
+        (result.data || []) as HeroSlide[]
+      ).map((slide) => ({
+        ...slide,
+        title:
+          slide.titleId?.trim() ||
+          slide.title?.trim() ||
+          slide.titleEn?.trim() ||
+          "",
+        altText:
+          slide.altTextId?.trim() ||
+          slide.altText?.trim() ||
+          slide.altTextEn?.trim() ||
+          "",
+        ctaText:
+          slide.ctaTextId?.trim() ||
+          slide.ctaText?.trim() ||
+          slide.ctaTextEn?.trim() ||
+          "",
+      }));
+
+      setSlides(normalizedSlides);
       setMeta(result.meta);
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Unknown error";
@@ -392,7 +423,11 @@ export default function HeroTable() {
                         <div className="relative w-24 h-14 bg-muted rounded-md overflow-hidden border">
                           <Image
                             src={slide.imageUrl}
-                            alt={slide.altText || slide.title}
+                            alt={
+                              slide.altText ||
+                              slide.title ||
+                              "Hero slide preview"
+                            }
                             fill
                             className="object-cover"
                           />
@@ -403,14 +438,19 @@ export default function HeroTable() {
                       <TableCell>
                         <div
                           className="font-semibold text-sm line-clamp-1"
-                          title={slide.title}>
-                          {slide.title}
+                          title={slide.title || "Untitled slide"}>
+                          {slide.title || "Untitled slide"}
                         </div>
-                        {slide.ctaText && (
+
+                        {slide.ctaText ? (
                           <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
                             <span className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded border border-blue-100">
                               CTA: {slide.ctaText}
                             </span>
+                          </div>
+                        ) : (
+                          <div className="text-xs text-muted-foreground mt-1">
+                            No CTA
                           </div>
                         )}
                       </TableCell>
