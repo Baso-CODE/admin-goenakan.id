@@ -808,14 +808,14 @@ export default function QuotationPrint() {
 
                         {/* Kolom 4: Unit Price */}
                         <td className="p-3 text-center align-top font-medium text-gray-800 text-[11px]">
-                          {basePrice !== null && item.isPriceStartFrom && (
+                          {/* {basePrice !== null && item.isPriceStartFrom && (
                             <div className="text-[10px] text-gray-500 mb-1.5 pb-1 border-b border-gray-300">
                               Start from:
                               <div className="font-medium text-gray-800">
                                 {formatDynamicCurrency(basePrice)}
                               </div>
                             </div>
-                          )}
+                          )} */}
 
                           {hasTiers ? (
                             <div className="flex flex-col">
