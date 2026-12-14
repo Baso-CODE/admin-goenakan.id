@@ -1,6 +1,7 @@
 import { ADMIN_ROUTES } from "@/config/adminRoutes";
 import { canAccessAdminRoute, getDefaultAdminRoute } from "@/lib/adminAccess";
 import { getToken } from "next-auth/jwt";
+import { adminLoginUrl } from "@/lib/admin-refresh";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
@@ -13,7 +14,7 @@ export async function proxy(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
 
   if (!token) {
-    return NextResponse.redirect(new URL("/login", req.url));
+    return NextResponse.redirect(new URL(adminLoginUrl(pathname + req.nextUrl.search), req.url));
   }
 
   const role = typeof token.role === "string" ? token.role : "";

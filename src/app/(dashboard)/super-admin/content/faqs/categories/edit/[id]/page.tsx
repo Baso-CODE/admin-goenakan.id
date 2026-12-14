@@ -78,7 +78,7 @@ export default function EditFaqCategory() {
       }
 
       toast.success("Category updated successfully!");
-      router.push("/super-admin/faqs/categories");
+      router.push("/super-admin/content/faqs/categories");
       router.refresh();
     } catch (err) {
       console.error("❌ Update Error:", err);

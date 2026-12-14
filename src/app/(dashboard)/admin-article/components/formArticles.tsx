@@ -228,8 +228,8 @@ export default function FormArticle({
         const [catRes, prodRes, tagRes, tagCategoryRes] = await Promise.all([
           fetchApi("/article-categories/list"),
           fetchApi("/products/order"),
-          fetchApi("/product-tags/list"),
-          fetchApi("/product-tags/categories"),
+          fetchApi("/article-tags/list"),
+          fetchApi("/article-tags/categories"),
         ]);
 
         if (catRes.ok) {

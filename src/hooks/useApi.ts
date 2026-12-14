@@ -1,6 +1,7 @@
 "use client";
 
 import { apiUrl } from "@/helper/apiurl";
+import { currentAdminLoginUrl } from "@/lib/admin-refresh";
 import { getSession, signOut, useSession } from "next-auth/react";
 import { useCallback, useRef } from "react";
 import { toast } from "sonner";
@@ -142,7 +143,7 @@ export function useApi() {
             toast.error("Sesi Anda sudah tidak valid. Silakan login kembali.");
 
             await signOut({
-              callbackUrl: "/login",
+              callbackUrl: currentAdminLoginUrl(),
             });
 
             throw new Error("Unauthorized after session refresh");
@@ -155,7 +156,7 @@ export function useApi() {
           toast.error("Sesi tidak dapat diperbarui. Silakan login kembali.");
 
           await signOut({
-            callbackUrl: "/login",
+            callbackUrl: currentAdminLoginUrl(),
           });
 
           throw error;
@@ -170,7 +171,7 @@ export function useApi() {
       );
 
       await signOut({
-        callbackUrl: "/login",
+        callbackUrl: currentAdminLoginUrl(),
       });
 
       throw new Error(

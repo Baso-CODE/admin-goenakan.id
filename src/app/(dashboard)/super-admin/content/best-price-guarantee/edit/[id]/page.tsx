@@ -51,7 +51,7 @@ export default function EditBestPriceItem() {
       } catch (err: any) {
         console.error("❌ Fetch Error:", err);
         toast.error(err.message || "Failed to load item data.");
-        router.push("/super-admin/content/best-price-guarantee/items");
+        router.push("/super-admin/content/best-price-guarantee");
       } finally {
         setIsLoading(false);
       }

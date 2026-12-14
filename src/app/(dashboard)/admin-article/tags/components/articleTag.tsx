@@ -42,6 +42,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import { CalendarIcon, FileDown, Loader2, Search, Tag } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -70,6 +71,15 @@ type TagFormValues = z.infer<typeof tagSchema>;
 
 export default function ArticleTags() {
   const { fetchApi, status } = useApi();
+  const { data: session } = useSession();
+  const permissions = session?.user?.permissions || [];
+  const isSuperAdmin = session?.user?.role === "SUPER_ADMIN";
+  const canMutate = (action: "create" | "update" | "delete") =>
+    status === "authenticated" && (isSuperAdmin || (
+      permissions.includes("read_article") &&
+      permissions.includes(action + "_article") &&
+      permissions.includes(action + "_product_tag")
+    ));
 
   // --- STATE UNTUK TABLE ---
   const [tags, setTags] = useState<ArticleTag[]>([]);
@@ -137,12 +147,14 @@ export default function ArticleTags() {
 
   // --- FUNGSI BUKA MODAL ADD/EDIT ---
   const handleOpenAdd = () => {
+    if (!canMutate("create")) return;
     setEditingTag(null);
     form.reset({ name: "" });
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (tag: ArticleTag) => {
+    if (!canMutate("update")) return;
     setEditingTag(tag);
     form.reset({ name: tag.name });
     setIsModalOpen(true);
@@ -150,7 +162,7 @@ export default function ArticleTags() {
 
   // --- FUNGSI SUBMIT FORM (ADD & EDIT) ---
   const onSubmitForm = async (values: TagFormValues) => {
-    if (status !== "authenticated") return;
+    if (!canMutate(editingTag ? "update" : "create") || isSubmitting) return;
 
     setIsSubmitting(true);
     try {
@@ -186,7 +198,7 @@ export default function ArticleTags() {
 
   // --- FUNGSI HANDLE DELETE ---
   const handleDelete = async () => {
-    if (!deleteId) return;
+    if (!deleteId || !canMutate("delete") || isDeleting) return;
 
     setIsDeleting(true);
     try {
@@ -194,16 +206,17 @@ export default function ArticleTags() {
         method: "DELETE",
       });
 
-      if (!res.ok) throw new Error("Failed to delete tag");
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || "Failed to delete tag");
+      }
 
       toast.success("Article Tag berhasil dihapus!");
       setDeleteId(null);
       fetchTags();
     } catch (error) {
       console.error("Delete Error:", error);
-      toast.error(
-        "Gagal menghapus Tag. Pastikan tag ini tidak sedang digunakan.",
-      );
+      toast.error(error instanceof Error ? error.message : "Gagal menghapus Tag.");
     } finally {
       setIsDeleting(false);
     }
@@ -269,7 +282,7 @@ export default function ArticleTags() {
                 type="text"
                 placeholder="Search tags..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setPage(1); setSearch(e.target.value); }}
                 className="pl-8"
               />
             </div>
@@ -351,6 +364,7 @@ export default function ArticleTags() {
           <Button
             size="sm"
             className="gap-2 ml-auto bg-[#C4A48E] hover:bg-[#a38975]"
+            disabled={!canMutate("create")}
             onClick={handleOpenAdd}>
             + Add Tag
           </Button>
@@ -413,12 +427,14 @@ export default function ArticleTags() {
                       <Button
                         variant="outline"
                         size="sm"
+                        disabled={!canMutate("update")}
                         onClick={() => handleOpenEdit(data)}>
                         Edit
                       </Button>
                       <Button
                         variant="destructive"
                         size="sm"
+                        disabled={!canMutate("delete")}
                         onClick={() => setDeleteId(data.id)}>
                         Delete
                       </Button>
@@ -472,8 +488,8 @@ export default function ArticleTags() {
             </DialogTitle>
             <DialogDescription>
               {editingTag
-                ? "Ubah nama tag artikel di bawah ini."
-                : "Masukkan nama tag baru untuk artikel Anda."}
+                ? "Nama tag digunakan bersama produk dan artikel. Perubahan berlaku pada keduanya."
+                : "Masukkan nama tag baru untuk katalog tag bersama produk dan artikel."}
             </DialogDescription>
           </DialogHeader>
 
@@ -527,7 +543,7 @@ export default function ArticleTags() {
         onClose={() => setDeleteId(null)}
         onConfirm={handleDelete}
         isLoading={isDeleting}
-        warningMessage="Tag artikel yang dihapus akan otomatis terlepas dari semua artikel terkait. Tindakan ini tidak dapat dibatalkan."
+        warningMessage="Tag digunakan bersama produk, artikel, dan grup. Tag yang masih memiliki relasi tidak dapat dihapus."
       />
     </div>
   );

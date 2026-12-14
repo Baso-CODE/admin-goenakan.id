@@ -3,6 +3,9 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { ADMIN_ROUTES } from "@/config/adminRoutes";
+import { canAccessAdminRoute } from "@/lib/adminAccess";
+import { safeAdminReturnPath } from "@/lib/admin-refresh";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getSession, signIn } from "next-auth/react";
 import Link from "next/link";
@@ -97,7 +100,13 @@ export function LoginForm({
 
       toast.success("Login successful!");
 
-      window.location.replace("/");
+      const returnTo = safeAdminReturnPath(new URLSearchParams(window.location.search).get("returnTo"));
+      const returnPathname = returnTo ? new URL(returnTo, window.location.origin).pathname : "";
+      const matchedRoute = [...ADMIN_ROUTES].sort((a, b) => b.url.length - a.url.length).find(route => returnPathname === route.url || returnPathname.startsWith(route.url + "/"));
+      const role = currentSession.user.role || "";
+      const permissions = currentSession.user.permissions || [];
+      const allowed = Boolean(returnTo && currentSession.user.accessToken && (matchedRoute ? canAccessAdminRoute(matchedRoute, role, permissions) : role === "SUPER_ADMIN"));
+      window.location.replace(allowed && returnTo ? returnTo : "/");
     } catch (error) {
       console.error("Login error:", error);
 
