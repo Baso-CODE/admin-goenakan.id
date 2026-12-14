@@ -545,11 +545,6 @@ export default function AddOrderForm() {
       return;
     }
 
-    console.log("🔄 Starting conversion...", {
-      from: baseCurrencyCode,
-      to: selectedCurrencyCode,
-    });
-
     try {
       let convertedCount = 0;
 
@@ -557,13 +552,8 @@ export default function AddOrderForm() {
         const currentPrice = watch(`products.${i}.price`);
 
         if (!currentPrice || currentPrice <= 0) {
-          console.log(`Product ${i}: Skipped (price: ${currentPrice})`);
           continue;
         }
-
-        console.log(
-          `Converting ${currentPrice} from ${baseCurrencyCode} to ${selectedCurrencyCode}`,
-        );
 
         const result = await convert(
           baseCurrencyCode,
@@ -572,7 +562,6 @@ export default function AddOrderForm() {
         );
 
         if (result?.success) {
-          console.log(`✅ Product ${i} converted:`, result);
           form.setValue(
             `products.${i}.price`,
             parseFloat(result.convertedAmount.toFixed(2)),
@@ -1376,20 +1365,6 @@ export default function AddOrderForm() {
                       selectedAttrs,
                       qty,
                     );
-
-                    console.log("=== ORDER PRICING DEBUG ===", {
-                      product: prod.name,
-                      quantity: qty,
-                      productBasePrice: prod.basePrice,
-                      selectedAttributes: selectedAttrs,
-                      matchedVariant: matchedVariant?.variantName,
-                      variantPrice: matchedVariant?.price,
-                      variantPriceTiers: matchedVariant?.priceTiers,
-                      totalModifiers: pricing.totalSelectedModifiers,
-                      additionalModifiers: pricing.additionalModifiers,
-                      applicableTier: pricing.applicableTier,
-                      finalUnitPrice: pricing.unitPrice,
-                    });
 
                     let finalPrice = pricing.unitPrice;
 

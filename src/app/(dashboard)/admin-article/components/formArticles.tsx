@@ -5,8 +5,11 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import {
+  MediaLibraryPicker,
+  type MediaAsset,
+} from "@/components/media-library/media-library";
 import { SimpleEditor } from "@/components/tiptap-templates/simple/simple-editor";
-import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -161,8 +164,10 @@ export default function FormArticle({
   const [coverMobileFile, setCoverMobileFile] = useState<File | null>(null);
   const [desktopMedia, setDesktopMedia] = useState<MediaAsset | null>(null);
   const [mobileMedia, setMobileMedia] = useState<MediaAsset | null>(null);
-  const desktopPreview = desktopMedia?.url || (isEditing ? initialData?.coverImage : undefined);
-  const mobilePreview = mobileMedia?.url || (isEditing ? initialData?.coverImageMobile : undefined);
+  const desktopPreview =
+    desktopMedia?.url || (isEditing ? initialData?.coverImage : undefined);
+  const mobilePreview =
+    mobileMedia?.url || (isEditing ? initialData?.coverImageMobile : undefined);
   const [isTagModalOpen, setIsTagModalOpen] = useState(false);
   const [isTagCategoryModalOpen, setIsTagCategoryModalOpen] = useState(false);
   const [tagSearchQuery, setTagSearchQuery] = useState("");
@@ -246,8 +251,6 @@ export default function FormArticle({
               ? response.data
               : [];
 
-          console.log("[Article] Total products:", productData.length);
-
           console.table(
             productData.slice(0, 10).map((product: any) => ({
               name: product.name,
@@ -258,29 +261,6 @@ export default function FormArticle({
                 product.itemCategoryId ?? product.itemCategory?.id,
               itemCategoryName: product.itemCategory?.name,
             })),
-          );
-
-          console.log(
-            "[Article] Unique Product Categories:",
-            new Set(
-              productData
-                .map(
-                  (product: any) => product.categoryId ?? product.category?.id,
-                )
-                .filter(Boolean),
-            ).size,
-          );
-
-          console.log(
-            "[Article] Unique Item Categories:",
-            new Set(
-              productData
-                .map(
-                  (product: any) =>
-                    product.itemCategoryId ?? product.itemCategory?.id,
-                )
-                .filter(Boolean),
-            ).size,
           );
 
           setProducts(productData);
@@ -308,14 +288,20 @@ export default function FormArticle({
 
   const handleSubmit = (values: any) => {
     if (!isEditing && !coverFile && !desktopMedia) {
-      toast.error("Cover image Desktop wajib diunggah atau dipilih dari Media Library!");
+      toast.error(
+        "Cover image Desktop wajib diunggah atau dipilih dari Media Library!",
+      );
       return;
     }
-    onSubmit({
-      ...values,
-      coverMediaAssetId: coverFile ? undefined : desktopMedia?.id,
-      coverMobileMediaAssetId: coverMobileFile ? undefined : mobileMedia?.id,
-    }, coverFile, coverMobileFile);
+    onSubmit(
+      {
+        ...values,
+        coverMediaAssetId: coverFile ? undefined : desktopMedia?.id,
+        coverMobileMediaAssetId: coverMobileFile ? undefined : mobileMedia?.id,
+      },
+      coverFile,
+      coverMobileFile,
+    );
   };
 
   const handlePreview = (url: string) => {
@@ -415,13 +401,32 @@ export default function FormArticle({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <MediaLibraryPicker label="Choose desktop image from Media Library" disabled={isSubmitting} onSelect={(asset) => {
-                      setCoverFile(null);
-                      setDesktopMedia(asset);
-                    }} />
-                    {desktopMedia && <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={() => setDesktopMedia(null)}>Cancel library selection</Button>}
+                    <MediaLibraryPicker
+                      label="Choose desktop image from Media Library"
+                      disabled={isSubmitting}
+                      onSelect={(asset) => {
+                        setCoverFile(null);
+                        setDesktopMedia(asset);
+                      }}
+                    />
+                    {desktopMedia && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => setDesktopMedia(null)}>
+                        Cancel library selection
+                      </Button>
+                    )}
                   </div>
-                  {desktopMedia && <p className="text-xs text-muted-foreground">Selected: {desktopMedia.originalName} · {desktopMedia.width} × {desktopMedia.height}. Original image is reused without cropping or uploading.</p>}
+                  {desktopMedia && (
+                    <p className="text-xs text-muted-foreground">
+                      Selected: {desktopMedia.originalName} ·{" "}
+                      {desktopMedia.width} × {desktopMedia.height}. Original
+                      image is reused without cropping or uploading.
+                    </p>
+                  )}
 
                   <ImageCropper
                     aspectRatio={16 / 9}
@@ -518,13 +523,32 @@ export default function FormArticle({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <MediaLibraryPicker label="Choose mobile image from Media Library" disabled={isSubmitting} onSelect={(asset) => {
-                      setCoverMobileFile(null);
-                      setMobileMedia(asset);
-                    }} />
-                    {mobileMedia && <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={() => setMobileMedia(null)}>Cancel library selection</Button>}
+                    <MediaLibraryPicker
+                      label="Choose mobile image from Media Library"
+                      disabled={isSubmitting}
+                      onSelect={(asset) => {
+                        setCoverMobileFile(null);
+                        setMobileMedia(asset);
+                      }}
+                    />
+                    {mobileMedia && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => setMobileMedia(null)}>
+                        Cancel library selection
+                      </Button>
+                    )}
                   </div>
-                  {mobileMedia && <p className="text-xs text-muted-foreground">Selected: {mobileMedia.originalName} · {mobileMedia.width} × {mobileMedia.height}. Original image is reused without cropping or uploading.</p>}
+                  {mobileMedia && (
+                    <p className="text-xs text-muted-foreground">
+                      Selected: {mobileMedia.originalName} · {mobileMedia.width}{" "}
+                      × {mobileMedia.height}. Original image is reused without
+                      cropping or uploading.
+                    </p>
+                  )}
 
                   <ImageCropper
                     aspectRatio={9 / 16}

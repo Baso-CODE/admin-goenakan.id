@@ -57,11 +57,8 @@ export default function EditSuccessStory() {
       }
 
       setIsLoading(true);
-      console.time("📥 FETCH_SUCCESS_STORY_DETAIL");
 
       try {
-        console.log("📥 Mengambil Success Story:", id);
-
         const res = await fetchApi(`/success-story/${id}`);
 
         if (!res.ok) {
@@ -75,8 +72,6 @@ export default function EditSuccessStory() {
 
         const result = await res.json();
         const data = result.data ?? result;
-
-        console.log("✅ Success Story ditemukan:", data);
 
         /*
          * ======================================
@@ -104,10 +99,8 @@ export default function EditSuccessStory() {
             : "Gagal memuat data success story.",
         );
 
-        // Arahkan ke rute yang benar jika gagal ambil data
-        router.push("/super-admin/success-stories");
+        router.push("/super-admin/content/success-stories");
       } finally {
-        console.timeEnd("📥 FETCH_SUCCESS_STORY_DETAIL");
         setIsLoading(false);
       }
     };
@@ -165,15 +158,6 @@ export default function EditSuccessStory() {
         media2Url: data.media2AssetId ? undefined : data.media2Url || null,
       };
 
-      console.log("📤 Update Success Story:", {
-        id,
-        titleId: payload.titleId,
-        clientId: payload.clientId,
-        hasHeroImage: Boolean(payload.heroImageUrl),
-        hasMedia1: Boolean(payload.media1Url),
-        hasMedia2: Boolean(payload.media2Url),
-      });
-
       /*
        * ======================================
        * TIMEOUT & REQUEST API
@@ -218,7 +202,6 @@ export default function EditSuccessStory() {
       }
 
       const result = await res.json().catch(() => null);
-      console.log("✅ Success Story berhasil diperbarui:", result);
       toast.success("Success Story berhasil diperbarui!");
 
       /*

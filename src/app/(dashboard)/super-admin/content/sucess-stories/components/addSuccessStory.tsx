@@ -44,14 +44,6 @@ export default function AddSuccessStory() {
         throw new Error("Mohon unggah Hero Image terlebih dahulu.");
       }
 
-      console.log("📤 Mengirim Success Story ke backend", {
-        titleId: data.titleId,
-        clientId: data.clientId,
-        hasHeroImage: Boolean(data.heroImageUrl),
-        hasMedia1: Boolean(data.media1Url),
-        hasMedia2: Boolean(data.media2Url),
-      });
-
       /*
        * ==========================================
        * REQUEST API
@@ -96,7 +88,6 @@ export default function AddSuccessStory() {
       }
 
       const result = await res.json().catch(() => null);
-      console.log("✅ Success Story berhasil dibuat:", result);
       toast.success("Success Story berhasil dibuat!");
 
       /*
@@ -105,7 +96,7 @@ export default function AddSuccessStory() {
        * ==========================================
        */
       // Rute sudah dirapikan agar konsisten
-      router.push("/super-admin/success-stories");
+      router.push("/super-admin/content/success-stories");
       router.refresh();
     } catch (error) {
       console.error("❌ Create Success Story Error:", error);

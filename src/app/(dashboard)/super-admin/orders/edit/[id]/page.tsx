@@ -938,20 +938,6 @@ export default function EditOrderForm() {
                       qty,
                     );
 
-                    console.log("=== ORDER PRICING DEBUG ===", {
-                      product: prod.name,
-                      quantity: qty,
-                      productBasePrice: prod.basePrice,
-                      selectedAttributes: selectedAttrs,
-                      matchedVariant: matchedVariant?.variantName,
-                      variantPrice: matchedVariant?.price,
-                      variantPriceTiers: matchedVariant?.priceTiers,
-                      totalModifiers: pricing.totalSelectedModifiers,
-                      additionalModifiers: pricing.additionalModifiers,
-                      applicableTier: pricing.applicableTier,
-                      finalUnitPrice: pricing.unitPrice,
-                    });
-
                     let finalPrice = pricing.unitPrice;
 
                     // ==========================================

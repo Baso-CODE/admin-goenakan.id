@@ -1,7 +1,10 @@
 "use client";
 
+import {
+  MediaLibraryPicker,
+  type MediaAsset,
+} from "@/components/media-library/media-library";
 import { Button } from "@/components/ui/button";
-import { MediaLibraryPicker, type MediaAsset } from "@/components/media-library/media-library";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Form,
@@ -146,7 +149,7 @@ export default function SuccessStoryForm({
   const handleMedia1Change = (file: File) => {
     if (file) {
       setLibraryMedia1(null);
-    setSelectedMedia1(file);
+      setSelectedMedia1(file);
       setPreviewMedia1(URL.createObjectURL(file));
     }
   };
@@ -154,17 +157,13 @@ export default function SuccessStoryForm({
   const handleMedia2Change = (file: File) => {
     if (file) {
       setLibraryMedia2(null);
-    setSelectedMedia2(file);
+      setSelectedMedia2(file);
       setPreviewMedia2(URL.createObjectURL(file));
     }
   };
 
   const handleSubmit = async (values: SuccessStoryFormValues) => {
-    console.time("🟣 TOTAL_SUCCESS_STORY_SUBMIT");
-
     try {
-      console.log("1️⃣ Submit Success Story dimulai");
-
       let finalHeroUrl = initialData?.heroImageUrl;
       let finalMedia1Url = initialData?.media1Url;
       let finalMedia2Url = initialData?.media2Url;
@@ -266,10 +265,30 @@ export default function SuccessStoryForm({
                       <ImageIcon className="h-4 w-4 text-muted-foreground" />
                       Hero Image Banner (Wajib)
                     </FormLabel>
-<div className="flex flex-wrap items-center gap-2 mb-2">
-  <MediaLibraryPicker label="Choose Hero Image Banner from Media Library" disabled={isCurrentlySubmitting} onSelect={(asset) => { setSelectedHero(undefined); setHeroMedia(asset); setPreviewHero(asset.url); }} />
-  {heroMedia && <Button type="button" variant="ghost" size="sm" disabled={isCurrentlySubmitting} onClick={() => { setHeroMedia(null); setPreviewHero(initialData?.heroImageUrl || null); }}>Cancel selection</Button>}
-</div>
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <MediaLibraryPicker
+                        label="Choose Hero Image Banner from Media Library"
+                        disabled={isCurrentlySubmitting}
+                        onSelect={(asset) => {
+                          setSelectedHero(undefined);
+                          setHeroMedia(asset);
+                          setPreviewHero(asset.url);
+                        }}
+                      />
+                      {heroMedia && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isCurrentlySubmitting}
+                          onClick={() => {
+                            setHeroMedia(null);
+                            setPreviewHero(initialData?.heroImageUrl || null);
+                          }}>
+                          Cancel selection
+                        </Button>
+                      )}
+                    </div>
                     <FormControl>
                       <ImageCropper
                         aspectRatio={21 / 9}
@@ -316,10 +335,30 @@ export default function SuccessStoryForm({
                       <Video className="h-4 w-4 text-muted-foreground" />
                       Media 1 (Foto / Video Opsional)
                     </FormLabel>
-<div className="flex flex-wrap items-center gap-2 mb-2">
-  <MediaLibraryPicker label="Choose Media 1 from Media Library" disabled={isCurrentlySubmitting} onSelect={(asset) => { setSelectedMedia1(undefined); setLibraryMedia1(asset); setPreviewMedia1(asset.url); }} />
-  {libraryMedia1 && <Button type="button" variant="ghost" size="sm" disabled={isCurrentlySubmitting} onClick={() => { setLibraryMedia1(null); setPreviewMedia1(initialData?.media1Url || null); }}>Cancel selection</Button>}
-</div>
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <MediaLibraryPicker
+                        label="Choose Media 1 from Media Library"
+                        disabled={isCurrentlySubmitting}
+                        onSelect={(asset) => {
+                          setSelectedMedia1(undefined);
+                          setLibraryMedia1(asset);
+                          setPreviewMedia1(asset.url);
+                        }}
+                      />
+                      {libraryMedia1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isCurrentlySubmitting}
+                          onClick={() => {
+                            setLibraryMedia1(null);
+                            setPreviewMedia1(initialData?.media1Url || null);
+                          }}>
+                          Cancel selection
+                        </Button>
+                      )}
+                    </div>
                     <FormControl>
                       <ImageCropper
                         aspectRatio={3 / 4}
@@ -332,9 +371,10 @@ export default function SuccessStoryForm({
                           {previewMedia1 ? (
                             <>
                               {/* ✨ LOGIKA BARU: Cek dari tipe file asli, BUKAN dari kata 'blob' */}
-                              {!libraryMedia1 && (selectedMedia1?.type?.startsWith("video/") ||
-                              previewMedia1.endsWith(".mp4") ||
-                              previewMedia1.includes("video")) ? (
+                              {!libraryMedia1 &&
+                              (selectedMedia1?.type?.startsWith("video/") ||
+                                previewMedia1.endsWith(".mp4") ||
+                                previewMedia1.includes("video")) ? (
                                 <video
                                   src={previewMedia1}
                                   autoPlay
@@ -381,10 +421,30 @@ export default function SuccessStoryForm({
                       <Video className="h-4 w-4 text-muted-foreground" />
                       Media 2 (Foto / Video Opsional)
                     </FormLabel>
-<div className="flex flex-wrap items-center gap-2 mb-2">
-  <MediaLibraryPicker label="Choose Media 2 from Media Library" disabled={isCurrentlySubmitting} onSelect={(asset) => { setSelectedMedia2(undefined); setLibraryMedia2(asset); setPreviewMedia2(asset.url); }} />
-  {libraryMedia2 && <Button type="button" variant="ghost" size="sm" disabled={isCurrentlySubmitting} onClick={() => { setLibraryMedia2(null); setPreviewMedia2(initialData?.media2Url || null); }}>Cancel selection</Button>}
-</div>
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <MediaLibraryPicker
+                        label="Choose Media 2 from Media Library"
+                        disabled={isCurrentlySubmitting}
+                        onSelect={(asset) => {
+                          setSelectedMedia2(undefined);
+                          setLibraryMedia2(asset);
+                          setPreviewMedia2(asset.url);
+                        }}
+                      />
+                      {libraryMedia2 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isCurrentlySubmitting}
+                          onClick={() => {
+                            setLibraryMedia2(null);
+                            setPreviewMedia2(initialData?.media2Url || null);
+                          }}>
+                          Cancel selection
+                        </Button>
+                      )}
+                    </div>
                     <FormControl>
                       <ImageCropper
                         aspectRatio={3 / 4}
@@ -395,9 +455,10 @@ export default function SuccessStoryForm({
                           {previewMedia2 ? (
                             <>
                               {/* ✨ LOGIKA BARU: Cek dari tipe file asli, BUKAN dari kata 'blob' */}
-                              {!libraryMedia2 && (selectedMedia2?.type?.startsWith("video/") ||
-                              previewMedia2.endsWith(".mp4") ||
-                              previewMedia2.includes("video")) ? (
+                              {!libraryMedia2 &&
+                              (selectedMedia2?.type?.startsWith("video/") ||
+                                previewMedia2.endsWith(".mp4") ||
+                                previewMedia2.includes("video")) ? (
                                 <video
                                   src={previewMedia2}
                                   autoPlay

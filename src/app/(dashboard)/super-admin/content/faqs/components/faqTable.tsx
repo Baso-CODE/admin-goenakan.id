@@ -74,7 +74,6 @@ export default function FaqTable() {
 
   // === STATE DATA ===
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
-  console.log("ini adalah faqs", faqs);
 
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [meta, setMeta] = useState<Meta | null>(null);

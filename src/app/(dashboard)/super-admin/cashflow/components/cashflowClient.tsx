@@ -99,7 +99,6 @@ export default function CashflowClient() {
       if (!res.ok) throw new Error("Failed to fetch cashflows");
 
       const result = await res.json();
-      console.log("ini adalah hasil console", result);
 
       setCashflows(result.data || []);
       setMeta(result.meta);

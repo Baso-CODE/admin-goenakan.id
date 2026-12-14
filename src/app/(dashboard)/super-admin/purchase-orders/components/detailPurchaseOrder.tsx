@@ -101,7 +101,6 @@ export default function PurchaseOrderDetail() {
         const res = await fetchApi(`/purchase-orders/${poId}`);
         if (!res.ok) throw new Error("Gagal mengambil data");
         const data = await res.json();
-        console.log("ini dalah data", data);
 
         setPoData(data);
       } catch (error) {
