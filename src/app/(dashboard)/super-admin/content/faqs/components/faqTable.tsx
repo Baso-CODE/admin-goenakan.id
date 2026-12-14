@@ -326,7 +326,7 @@ export default function FaqTable() {
           {/* Actions */}
           <Link href="/super-admin/content/faqs/categories" className="ml-auto">
             <Button size="sm" className="gap-2" variant={"secondary"}>
-              Category FAQ
+              Manage FAQ Categories
             </Button>
           </Link>
           <Link href="/super-admin/content/faqs/items/add" className="">

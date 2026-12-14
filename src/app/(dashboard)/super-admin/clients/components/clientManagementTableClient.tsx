@@ -12,7 +12,9 @@ import {
   UserPlus,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
+import { parseClientListState, readAdminPageState, writeAdminPageState } from "@/lib/admin-refresh";
 import { toast } from "sonner";
 
 import { ConfirmDeleteDialog } from "@/app/(dashboard)/components/confirmDeleteDialog";
@@ -68,6 +70,7 @@ interface ClientB2B extends ClientBase {
   type: "B2B";
   companyName: string;
   picName?: string;
+  department?: string;
 }
 
 interface ClientB2C extends ClientBase {
@@ -119,6 +122,28 @@ export default function ClientManagementTable() {
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const { data: refreshSession } = useSession();
+  const listStorageKey = refreshSession?.user?.id ? "gk:adr4:clients:" + refreshSession.user.id : null;
+  const [restoredListKey, setRestoredListKey] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+  const listReady = status === "authenticated" && Boolean(listStorageKey) && restoredListKey === listStorageKey;
+
+  useEffect(() => {
+    if (!listStorageKey) return;
+    const saved = parseClientListState(readAdminPageState(listStorageKey));
+    setMeta(prev => ({ ...prev, page: saved.page }));
+    setSearch(saved.search);
+    setClientTypeFilter(saved.type);
+    setClientStatusFilter(saved.status);
+    setStartDate(saved.startDate);
+    setEndDate(saved.endDate);
+    setRestoredListKey(listStorageKey);
+  }, [listStorageKey]);
+
+  useEffect(() => {
+    if (!listReady || !listStorageKey) return;
+    writeAdminPageState(listStorageKey, { page: meta.page, search, type: clientTypeFilter, status: clientStatusFilter, startDate, endDate });
+  }, [listReady, listStorageKey, meta.page, search, clientTypeFilter, clientStatusFilter, startDate, endDate]);
 
   const handleFilterChange = (filterUpdate: Partial<ClientExportQuery>) => {
     setMeta((prev) => ({ ...prev, page: 1 }));
@@ -132,6 +157,8 @@ export default function ClientManagementTable() {
   };
 
   const fetchClients = useCallback(async () => {
+    if (!listReady || debouncedSearch !== search) return;
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
 
@@ -150,6 +177,7 @@ export default function ClientManagementTable() {
       const res = await fetchApi(`/clients?${params}`);
 
       const result = await res.json();
+      if (requestId !== requestIdRef.current) return;
       if (res.ok) {
         setClients(result.data || []);
         setMeta(result.meta || meta);
@@ -157,12 +185,15 @@ export default function ClientManagementTable() {
         throw new Error(result.message || "Failed to fetch data");
       }
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       console.error("❌ Error fetching clients:", err);
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [
+    listReady,
+    search,
     meta.page,
     meta.perPage,
     clientTypeFilter,
@@ -174,7 +205,8 @@ export default function ClientManagementTable() {
   ]);
 
   useEffect(() => {
-    fetchClients();
+    void fetchClients();
+    return () => { requestIdRef.current++; };
   }, [fetchClients]);
 
   // === FUNGSI HANDLE EXPORT ===
@@ -493,6 +525,11 @@ export default function ClientManagementTable() {
 
                     <TableCell className="text-sm text-muted-foreground">
                       {getClientPicOrEmail(client) || "-"}
+                      {client.type === "B2B" && (
+                        <div className="text-xs text-muted-foreground mt-1">
+                          Dept: {client.department || "-"}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-sm">
                       {client.phone || "-"}

@@ -398,7 +398,7 @@ export default function ProductTags() {
         onClose={() => setDeleteId(null)}
         onConfirm={handleDelete}
         isLoading={isDeleting}
-        warningMessage="Product Tag tidak dapat dihapus jika sudah digunakan dalam data produk. Pastikan tidak ada produk yang menggunakan tag ini sebelum menghapus."
+        warningMessage="Tag tidak dapat dihapus jika masih digunakan oleh produk, artikel, atau grup tag. Lepaskan relasinya terlebih dahulu."
       />
     </div>
   );

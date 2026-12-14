@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/sidebar";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 export function NavMain({
   items,
@@ -34,6 +35,11 @@ export function NavMain({
   }[];
   label?: string;
 }) {
+  const pathname = usePathname();
+  const isCurrent = (url: string) => {
+    const route = url.split(/[?#]/)[0];
+    return Boolean(route && (pathname === route || pathname.startsWith(route + "/")));
+  };
   return (
     <SidebarGroup>
       <SidebarGroupLabel>{label}</SidebarGroupLabel>
@@ -42,7 +48,7 @@ export function NavMain({
           <Collapsible
             key={item.title}
             asChild
-            defaultOpen={item.isActive}
+            defaultOpen={item.isActive || item.items?.some(sub => isCurrent(sub.url))}
             className="group/collapsible">
             <SidebarMenuItem>
               <CollapsibleTrigger asChild>
@@ -56,7 +62,7 @@ export function NavMain({
                 <SidebarMenuSub>
                   {item.items?.map((subItem) => (
                     <SidebarMenuSubItem key={subItem.title}>
-                      <SidebarMenuSubButton asChild>
+                      <SidebarMenuSubButton asChild isActive={isCurrent(subItem.url)}>
                         <Link href={subItem.url}>
                           <span>{subItem.title}</span>
                         </Link>

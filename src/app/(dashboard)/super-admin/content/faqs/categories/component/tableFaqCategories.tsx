@@ -177,7 +177,7 @@ export default function FaqCategoryTable() {
 
     setDeletingId(id);
     try {
-      const res = await fetchApi(`/faqs/categories/${id}`, {
+      const res = await fetchApi(`/content/faqs/categories/${id}`, {
         method: "DELETE",
       });
 

@@ -441,7 +441,7 @@ export default function BestPriceGuaranteeTable() {
 
                     <TableCell className="text-right space-x-2 whitespace-nowrap">
                       <Link
-                        href={`/super-admin/content/best-price-guarantee/items/edit/${item.id}`}>
+                        href={`/super-admin/content/best-price-guarantee/edit/${item.id}`}>
                         <Button variant="outline" size="sm" className="h-8">
                           Edit
                         </Button>

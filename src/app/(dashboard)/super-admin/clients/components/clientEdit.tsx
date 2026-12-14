@@ -1,4 +1,10 @@
 "use client";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -32,6 +38,9 @@ import {
   UserRoundPlus,
   X,
 } from "lucide-react";
+import DepartmentForm, {
+  DepartmentFormValues,
+} from "../../departments/components/formDepartment";
 
 import { ImageCropper } from "@/helper/image-cropper";
 import Link from "next/link";
@@ -39,6 +48,8 @@ import { useParams, useRouter } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import AddressField from "./addressField";
+import { useSession } from "next-auth/react";
+import { parseClientEditTab, readAdminPageState, writeAdminPageState } from "@/lib/admin-refresh";
 
 export default function ClientEditForm() {
   const { fetchApi, status } = useApi();
@@ -53,6 +64,19 @@ export default function ClientEditForm() {
     "OFFICIAL",
   );
   const [activeTab, setActiveTab] = useState("info-dasar");
+  const { data: refreshSession } = useSession();
+  const tabStorageKey = refreshSession?.user?.id && clientId ? "gk:adr4:tab:" + refreshSession.user.id + ":" + clientId : null;
+  const [restoredTabKey, setRestoredTabKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!tabStorageKey || !clientType) return;
+    setActiveTab(parseClientEditTab(readAdminPageState(tabStorageKey), clientType));
+    setRestoredTabKey(tabStorageKey);
+  }, [tabStorageKey, clientType]);
+  useEffect(() => {
+    if (tabStorageKey && restoredTabKey === tabStorageKey && clientType) {
+      writeAdminPageState(tabStorageKey, parseClientEditTab(activeTab, clientType));
+    }
+  }, [activeTab, clientType, tabStorageKey, restoredTabKey]);
   const [isLoading, setIsLoading] = useState(false);
   const [hasSaved, setHasSaved] = useState(false);
   const [phoneError, setPhoneError] = useState("");
@@ -63,7 +87,55 @@ export default function ClientEditForm() {
   const [purchaseChannels, setPurchaseChannels] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [isDepModalOpen, setIsDepModalOpen] = useState(false);
+  const creatingDepartmentRef = useRef(false);
 
+  const handleAddDepartment = async (data: DepartmentFormValues) => {
+    if (status !== "authenticated" || creatingDepartmentRef.current) {
+      return;
+    }
+
+    creatingDepartmentRef.current = true;
+
+    try {
+      const res = await fetchApi("/departments", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+
+      const result = await res.json();
+
+      if (!res.ok) {
+        throw new Error(result.message || "Gagal membuat departemen.");
+      }
+
+      const newDep = result.data ?? result;
+
+      if (!newDep?.id || !newDep?.name) {
+        throw new Error("Response departemen tidak valid.");
+      }
+
+      setDepartments((previous) => [
+        ...previous.filter((dep) => dep.id !== newDep.id),
+        newDep,
+      ]);
+
+      setFormData((previous: any) => ({
+        ...previous,
+        b2b_departmentId: newDep.id,
+      }));
+
+      toast.success("Departemen berhasil ditambahkan!");
+      setIsDepModalOpen(false);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Gagal menambahkan departemen.",
+      );
+    } finally {
+      creatingDepartmentRef.current = false;
+    }
+  };
   // ==========================================
   // 1. FETCH MASTER DATA (Channels & Departments)
   // ==========================================
@@ -134,9 +206,11 @@ export default function ClientEditForm() {
             b2b_fullAddress: data.b2b.fullAddress || "",
 
             // PICS
+            originalPicIds: (data.b2b.pics ?? []).map((p: { id: string }) => p.id),
             b2b_pics:
               data.b2b.pics?.length > 0
                 ? data.b2b.pics.map((p: any) => ({
+                    id: p.id,
                     prefix: p.prefix || "",
                     name: p.name || "",
                     email: p.email || "",
@@ -219,6 +293,21 @@ export default function ClientEditForm() {
       return;
     }
 
+    if (clientType === "B2B") {
+      if (!formData.b2b_companyName?.trim()) {
+        toast.error("Nama perusahaan wajib diisi.");
+        return;
+      }
+
+      if (
+        !formData.b2b_departmentId ||
+        !departments.some((dep) => dep.id === formData.b2b_departmentId)
+      ) {
+        toast.error("Departemen wajib dipilih.");
+        return;
+      }
+    }
+
     savingRef.current = true;
     setIsLoading(true);
 
@@ -271,10 +360,13 @@ export default function ClientEditForm() {
         formDataPayload.append("postalCode", formData.b2b_postalCode || "");
         formDataPayload.append("fullAddress", formData.b2b_fullAddress || "");
 
+        formDataPayload.append("picUpdateMode", "by-id");
+        formDataPayload.append("originalPicIds", JSON.stringify(formData.originalPicIds));
         formDataPayload.append(
           "pics",
           JSON.stringify(
             formData.b2b_pics.map((pic: any) => ({
+              ...(pic.id ? { id: pic.id } : {}),
               prefix: pic.prefix,
               name: pic.name,
               email: pic.email,
@@ -810,7 +902,7 @@ export default function ClientEditForm() {
                     };
                     return (
                       <Card
-                        key={index}
+                        key={pic.id ?? `new-${index}`}
                         className="p-4 bg-card shadow-sm relative mb-4">
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                           <Button
@@ -928,6 +1020,15 @@ export default function ClientEditForm() {
           )}
         </div>
       </form>
+      <Dialog open={isDepModalOpen} onOpenChange={setIsDepModalOpen}>
+        <DialogContent className="sm:max-w-135">
+          <DialogHeader>
+            <DialogTitle>Tambah Departemen</DialogTitle>
+          </DialogHeader>
+
+          <DepartmentForm onSubmit={handleAddDepartment} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

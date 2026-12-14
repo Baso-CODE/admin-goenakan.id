@@ -323,7 +323,7 @@ export default function PolicyTable() {
             href="/super-admin/content/policies/categories"
             className="ml-auto">
             <Button size="sm" className="gap-2" variant={"secondary"}>
-              Category Policy
+              Manage Policy Categories
             </Button>
           </Link>
           <Link href="/super-admin/content/policies/add" className="">
