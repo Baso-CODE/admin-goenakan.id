@@ -6,6 +6,7 @@ export type SidebarMenuChild = {
 
 export type SidebarMenuGroup = {
   title: string;
+  direct?: boolean;
   icon:
     | "orders"
     | "invoice"
@@ -278,13 +279,15 @@ export const SIDEBAR_MENU: SidebarSection[] = [
         ],
       },
       {
+        title: "Media Library",
+        icon: "content",
+        direct: true,
+        children: [{ title: "Media Library", routeUrl: "/super-admin/media-library" }],
+      },
+      {
         title: "Web Content",
         icon: "content",
         children: [
-          {
-            title: "Media Library",
-            routeUrl: "/super-admin/media-library",
-          },
           {
             title: "Hero Images",
             routeUrl: "/super-admin/content/heros",

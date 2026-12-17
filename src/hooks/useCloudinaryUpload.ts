@@ -82,19 +82,6 @@ export const useCloudinaryUpload = () => {
           throw new Error("File kosong dan tidak dapat diunggah.");
         }
 
-        /*
-         * =========================================
-         * 2. MINTA SIGNATURE KE BACKEND
-         * =========================================
-         */
-
-        console.log("🔐 Meminta signature Cloudinary:", {
-          fileName: file.name,
-          fileSize: file.size,
-          fileType: file.type,
-          folder,
-        });
-
         const signatureController = new AbortController();
 
         const signatureTimeout = setTimeout(() => {
@@ -139,8 +126,6 @@ export const useCloudinaryUpload = () => {
           throw new Error("Response signature Cloudinary tidak lengkap.");
         }
 
-        console.log("✅ Signature Cloudinary diterima");
-
         /*
          * =========================================
          * 3. SIAPKAN FORM DATA CLOUDINARY
@@ -160,11 +145,6 @@ export const useCloudinaryUpload = () => {
          * 4. UPLOAD LANGSUNG KE CLOUDINARY
          * =========================================
          */
-
-        console.log("⬆️ Mulai upload ke Cloudinary:", {
-          fileName: file.name,
-          sizeMB: (file.size / 1024 / 1024).toFixed(2),
-        });
 
         const cloudinaryController = new AbortController();
 
@@ -203,12 +183,6 @@ export const useCloudinaryUpload = () => {
         if (!uploadData.secure_url) {
           throw new Error("Cloudinary tidak mengembalikan secure_url.");
         }
-
-        console.log("✅ Upload Cloudinary selesai:", {
-          fileName: file.name,
-          url: uploadData.secure_url,
-          publicId: uploadData.public_id,
-        });
 
         return uploadData.secure_url;
       } catch (error) {
