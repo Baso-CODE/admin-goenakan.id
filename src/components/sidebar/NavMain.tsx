@@ -44,7 +44,7 @@ export function NavMain({
     <SidebarGroup>
       <SidebarGroupLabel>{label}</SidebarGroupLabel>
       <SidebarMenu>
-        {items.map((item) => (
+        {items.map((item) => item.items?.length ? (
           <Collapsible
             key={item.title}
             asChild
@@ -73,6 +73,12 @@ export function NavMain({
               </CollapsibleContent>
             </SidebarMenuItem>
           </Collapsible>
+        ) : (
+          <SidebarMenuItem key={item.title}>
+            <SidebarMenuButton asChild tooltip={item.title} isActive={isCurrent(item.url)}>
+              <Link href={item.url}>{item.icon && <item.icon />}<span className="font-medium">{item.title}</span></Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         ))}
       </SidebarMenu>
     </SidebarGroup>

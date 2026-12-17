@@ -77,6 +77,8 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
   const { fetchApi } = useApi();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
+  const [format, setFormat] = useState("all");
+  const [sort, setSort] = useState("newest");
   const [archived, setArchived] = useState(false);
   const [category, setCategory] = useState<MediaCategory>("standard");
   const [page, setPage] = useState(1);
@@ -90,11 +92,18 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
   const picker = Boolean(onSelect);
   const allowClassified = !picker && permission.isSuperAdmin;
 
+  // Only the inexpensive standard listing auto-searches. Classified scans remain explicit.
+  useEffect(() => {
+    if (allowClassified && category !== "standard") return;
+    const timer = setTimeout(() => { setPage(1); setQuery(draft.trim()); }, 350);
+    return () => clearTimeout(timer);
+  }, [draft, category, allowClassified]);
+
   useEffect(() => {
     if (permission.status !== "authenticated" || !permission.read) return;
     const controller = new AbortController();
     setLoading(true); setError(""); setResult(null);
-    const params = new URLSearchParams({ page: String(page), limit: "24", q: query, status: !picker && archived ? "archived" : "active" });
+    const params = new URLSearchParams({ page: String(page), limit: "24", q: query, status: !picker && archived ? "archived" : "active", format, sort });
     void (async () => {
       try {
         const classified = allowClassified && category !== "standard";
@@ -118,7 +127,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
       } finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => controller.abort();
-  }, [permission.status, permission.read, fetchApi, page, query, archived, picker, reload, category, allowClassified]);
+  }, [permission.status, permission.read, fetchApi, page, query, archived, picker, reload, category, allowClassified, format, sort]);
 
   async function uploadFile(file: File) {
     if (!permission.create || busy) return;
@@ -151,8 +160,9 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
   return <div className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex min-w-0 flex-1 gap-2">
-        <Input aria-label="Search media" placeholder="Search filename or alt text" value={draft} maxLength={100} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setPage(1); setQuery(draft.trim()); } }} />
+        <Input aria-label="Search media" placeholder="Search filename, alt text, storage ID or URL" value={draft} maxLength={100} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setPage(1); setQuery(draft.trim()); } }} />
         <Button type="button" variant="outline" onClick={() => { setPage(1); setQuery(draft.trim()); }}><Search className="mr-1 h-4 w-4" />Search</Button>
+        {(draft || query) && <Button type="button" variant="ghost" onClick={() => { setDraft(""); setQuery(""); setPage(1); }}>Clear</Button>}
       </div>
       {!picker && <Button type="button" variant="outline" onClick={() => { setArchived((v) => !v); setPage(1); }}>{archived ? "Show active" : "Show archived"}</Button>}
       {!picker && permission.isSuperAdmin && permission.create && <MediaImportButton disabled={busy} onChanged={() => { setCategory("standard"); setArchived(false); setDraft(""); setQuery(""); setPage(1); setReload((n) => n + 1); }} />}
@@ -161,8 +171,12 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
         <Button type="button" disabled={busy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 h-4 w-4" />{busy ? "Processing..." : "Upload image"}</Button>
       </>}
     </div>
+    <div className="flex flex-wrap items-center gap-3">
+      <label className="flex items-center gap-2 text-sm">Format<select className="h-9 rounded-md border bg-background px-2" value={format} onChange={e => { setFormat(e.target.value); setPage(1); }}><option value="all">All formats</option><option value="jpg">JPG / JPEG</option><option value="png">PNG</option><option value="webp">WebP</option></select></label>
+      <label className="flex items-center gap-2 text-sm">Sort<select className="h-9 rounded-md border bg-background px-2" value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">File name A–Z</option><option value="largest">Largest file</option><option value="smallest">Smallest file</option></select></label>
+    </div>
     {allowClassified && <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
-      <label htmlFor="media-source-category" className="text-sm font-medium">Filter by source</label>
+      <label htmlFor="media-source-category" className="text-sm font-medium">Filter by detected public use</label>
       <select id="media-source-category" className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm" value={category} disabled={loading || busy} onChange={e => { if (isMediaCategory(e.target.value)) { setPage(1); setCategory(e.target.value); } }}>
         {MEDIA_CATEGORIES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
       </select>

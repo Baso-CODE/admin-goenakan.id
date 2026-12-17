@@ -114,9 +114,9 @@ export default function SidebarRole({ ...props }) {
       title: section.title,
       items: section.groups.map((group) => ({
         title: group.title,
-        url: "#",
+        url: group.direct ? (group.children[0].href || group.children[0].routeUrl) : "#",
         icon: ICONS[group.icon],
-        items: group.children.map((child) => ({
+        items: group.direct ? undefined : group.children.map((child) => ({
           title: child.title,
           url: child.href || child.routeUrl,
         })),
