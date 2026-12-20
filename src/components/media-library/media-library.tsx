@@ -3,6 +3,8 @@
 import { Button } from "@/components/ui/button";
 import { MediaUsageButton } from "./media-usage-button";
 import { MediaImportButton } from "./media-import-button";
+import { MediaAssetPreview } from "./media-asset-preview";
+import { dateRangeError, formatLibraryDate, formatMediaBytes, libraryOriginLabel, type LibraryDates } from "./media-display-policy";
 import { MEDIA_CATEGORIES, groupLabels, isMediaCategory, mediaListPath, type MediaCategory } from "./media-category-policy";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -16,6 +18,7 @@ export type MediaAsset = {
   id: string; url: string; originalName: string; format: string;
   bytes: number; width: number; height: number; altText: string | null;
   archivedAt: string | null; createdAt: string; groups?: string[];
+  publicId?: string; origin?: string;
 };
 type MediaList = { data: MediaAsset[]; meta: { page: number; total: number; totalPages: number; unsupportedReferences?: number } };
 const ENDPOINT = "/admin/media-library";
@@ -49,7 +52,8 @@ function AssetCard({ asset, canUpdate, busy, onUpdate, onSelect }: {
     </div>
     <div className="space-y-2 p-3">
       <p className="truncate text-sm font-medium" title={asset.originalName}>{asset.originalName}</p>
-      <p className="text-xs text-muted-foreground">{asset.width} × {asset.height} · {Math.max(1, Math.round(asset.bytes / 1024))} KB · {asset.format.toUpperCase()}</p>
+      <p className="text-xs text-muted-foreground">{asset.width} × {asset.height} · {onSelect ? `${Math.max(1, Math.round(asset.bytes / 1024))} KB` : formatMediaBytes(asset.bytes)} · {asset.format.toUpperCase()}</p>
+      {!onSelect && <p className="text-xs text-muted-foreground">{libraryOriginLabel(asset.origin)} · Registered {formatLibraryDate(asset.createdAt)}</p>}
       {!onSelect && asset.groups && <div className="flex flex-wrap gap-1" aria-label="Detected public sources">{groupLabels(asset.groups)?.map(label => <span key={label} className="rounded-full border bg-muted px-2 py-0.5 text-xs text-muted-foreground">{label}</span>)}</div>}
       {onSelect ? <Button type="button" className="w-full" onClick={() => onSelect(asset)}>Use image</Button> : <>
         {canUpdate && <div className="space-y-1">
@@ -58,6 +62,7 @@ function AssetCard({ asset, canUpdate, busy, onUpdate, onSelect }: {
           <Button type="button" size="sm" variant="outline" disabled={busy || alt.trim() === (asset.altText ?? "")} onClick={() => void onUpdate(asset.id, { altText: alt })}>Save alt text</Button>
         </div>}
         <div className="flex flex-wrap gap-2">
+          <MediaAssetPreview asset={asset} />
           <Button type="button" size="sm" variant="outline" onClick={async () => {
             try { await navigator.clipboard.writeText(asset.url); toast.success("Image URL copied"); }
             catch { toast.error("Unable to copy URL"); }
@@ -77,8 +82,13 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
   const { fetchApi } = useApi();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
+  const [contentDraft, setContentDraft] = useState("");
+  const [contentQuery, setContentQuery] = useState("");
   const [format, setFormat] = useState("all");
   const [sort, setSort] = useState("newest");
+  const [origin, setOrigin] = useState("all");
+  const [dateDraft, setDateDraft] = useState<LibraryDates>({ from: "", to: "" });
+  const [dates, setDates] = useState<LibraryDates>({ from: "", to: "" });
   const [archived, setArchived] = useState(false);
   const [category, setCategory] = useState<MediaCategory>("standard");
   const [page, setPage] = useState(1);
@@ -91,6 +101,37 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
   const categoryNextAt = useRef(0);
   const picker = Boolean(onSelect);
   const allowClassified = !picker && permission.isSuperAdmin;
+  const contentActive = allowClassified && category !== "standard" && Boolean(contentQuery);
+  const classifiedBusy = allowClassified && category !== "standard" && loading;
+  const invalidDates = dateRangeError(dateDraft);
+  const dateChanged = dateDraft.from !== dates.from || dateDraft.to !== dates.to;
+  const hasFilters = Boolean(draft || query || contentDraft || contentQuery || format !== "all" || sort !== "newest" || origin !== "all" || archived || category !== "standard" || dateDraft.from || dateDraft.to || dates.from || dates.to);
+
+  function submitContentSearch() {
+    const value = contentDraft.trim();
+    if (!allowClassified || value.length < 2 || loading || busy) return;
+    setPage(1);
+    setContentQuery(value);
+    if (category === "standard" || category === "unclassified") setCategory("all");
+    if (value === contentQuery && category !== "standard" && category !== "unclassified" && page === 1) setReload(n => n + 1);
+  }
+
+  function clearContentSearch() {
+    setContentDraft("");
+    setContentQuery("");
+    setPage(1);
+  }
+
+  function clearDates() {
+    setDateDraft({ from: "", to: "" });
+    setDates({ from: "", to: "" });
+    setPage(1);
+  }
+
+  function resetFilters() {
+    setDraft(""); setQuery(""); clearContentSearch(); clearDates();
+    setCategory("standard"); setArchived(false); setFormat("all"); setSort("newest"); setOrigin("all"); setPage(1);
+  }
 
   // Only the inexpensive standard listing auto-searches. Classified scans remain explicit.
   useEffect(() => {
@@ -104,6 +145,12 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
     const controller = new AbortController();
     setLoading(true); setError(""); setResult(null);
     const params = new URLSearchParams({ page: String(page), limit: "24", q: query, status: !picker && archived ? "archived" : "active", format, sort });
+    if (contentActive) params.set("contentQ", contentQuery);
+    if (!picker) {
+      if (origin !== "all") params.set("origin", origin);
+      if (dates.from) params.set("dateFrom", dates.from);
+      if (dates.to) params.set("dateTo", dates.to);
+    }
     void (async () => {
       try {
         const classified = allowClassified && category !== "standard";
@@ -127,7 +174,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
       } finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => controller.abort();
-  }, [permission.status, permission.read, fetchApi, page, query, archived, picker, reload, category, allowClassified, format, sort]);
+  }, [permission.status, permission.read, fetchApi, page, query, archived, picker, reload, category, allowClassified, format, sort, contentQuery, contentActive, origin, dates.from, dates.to]);
 
   async function uploadFile(file: File) {
     if (!permission.create || busy) return;
@@ -139,7 +186,9 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
       const body = new FormData(); body.append("image", file);
       const data = await getData<{ data: MediaAsset; reused: boolean }>(await fetchApi(ENDPOINT, { method: "POST", body }));
       toast.success(data.reused ? "Image already in library" : "Image uploaded");
-      setCategory("standard"); setArchived(false); setDraft(""); setQuery(""); setPage(1); setReload((n) => n + 1);
+      if (picker) { setCategory("standard"); setArchived(false); setDraft(""); setQuery(""); clearContentSearch(); }
+      else { resetFilters(); }
+      setReload((n) => n + 1);
       if (onSelect) onSelect(data.data);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Upload failed"); }
     finally { setBusy(false); }
@@ -160,28 +209,54 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
   return <div className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex min-w-0 flex-1 gap-2">
-        <Input aria-label="Search media" placeholder="Search filename, alt text, storage ID or URL" value={draft} maxLength={100} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setPage(1); setQuery(draft.trim()); } }} />
-        <Button type="button" variant="outline" onClick={() => { setPage(1); setQuery(draft.trim()); }}><Search className="mr-1 h-4 w-4" />Search</Button>
-        {(draft || query) && <Button type="button" variant="ghost" onClick={() => { setDraft(""); setQuery(""); setPage(1); }}>Clear</Button>}
+        <Input aria-label="Search media" placeholder="Search filename, alt text, storage ID or URL" value={draft} maxLength={100} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (!classifiedBusy && !busy) { setPage(1); setQuery(draft.trim()); } } }} />
+        <Button type="button" variant="outline" disabled={classifiedBusy || busy} onClick={() => { setPage(1); setQuery(draft.trim()); }}><Search className="mr-1 h-4 w-4" />Search</Button>
+        {(draft || query) && <Button type="button" variant="ghost" disabled={classifiedBusy || busy} onClick={() => { setDraft(""); setQuery(""); setPage(1); }}>Clear</Button>}
       </div>
-      {!picker && <Button type="button" variant="outline" onClick={() => { setArchived((v) => !v); setPage(1); }}>{archived ? "Show active" : "Show archived"}</Button>}
-      {!picker && permission.isSuperAdmin && permission.create && <MediaImportButton disabled={busy} onChanged={() => { setCategory("standard"); setArchived(false); setDraft(""); setQuery(""); setPage(1); setReload((n) => n + 1); }} />}
+      {!picker && <Button type="button" variant="outline" disabled={classifiedBusy || busy} onClick={() => { setArchived((v) => !v); setPage(1); }}>{archived ? "Show active" : "Show archived"}</Button>}
+      {!picker && permission.isSuperAdmin && permission.create && <MediaImportButton disabled={busy} onChanged={() => { resetFilters(); setReload((n) => n + 1); }} />}
       {permission.create && <>
         <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void uploadFile(file); }} />
         <Button type="button" disabled={busy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 h-4 w-4" />{busy ? "Processing..." : "Upload image"}</Button>
       </>}
     </div>
     <div className="flex flex-wrap items-center gap-3">
-      <label className="flex items-center gap-2 text-sm">Format<select className="h-9 rounded-md border bg-background px-2" value={format} onChange={e => { setFormat(e.target.value); setPage(1); }}><option value="all">All formats</option><option value="jpg">JPG / JPEG</option><option value="png">PNG</option><option value="webp">WebP</option></select></label>
-      <label className="flex items-center gap-2 text-sm">Sort<select className="h-9 rounded-md border bg-background px-2" value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">File name A–Z</option><option value="largest">Largest file</option><option value="smallest">Smallest file</option></select></label>
+      <label className="flex items-center gap-2 text-sm">Format<select className="h-9 rounded-md border bg-background px-2" value={format} disabled={classifiedBusy || busy} onChange={e => { setFormat(e.target.value); setPage(1); }}><option value="all">All formats</option><option value="jpg">JPG / JPEG</option><option value="png">PNG</option><option value="webp">WebP</option>{!picker && <option value="avif">AVIF</option>}</select></label>
+      <label className="flex items-center gap-2 text-sm">Sort<select className="h-9 rounded-md border bg-background px-2" value={sort} disabled={classifiedBusy || busy} onChange={e => { setSort(e.target.value); setPage(1); }}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">File name A–Z</option><option value="largest">Largest file</option><option value="smallest">Smallest file</option></select></label>
+      {!picker && <label className="flex items-center gap-2 text-sm">Library origin<select className="h-9 rounded-md border bg-background px-2" value={origin} disabled={classifiedBusy || busy} onChange={e => { setOrigin(e.target.value); setPage(1); }}><option value="all">All origins</option><option value="upload">Uploaded</option><option value="imported">Imported</option></select></label>}
+      {!picker && hasFilters && <Button type="button" variant="ghost" size="sm" onClick={resetFilters} disabled={busy}>Reset all filters</Button>}
     </div>
-    {allowClassified && <div className="flex flex-wrap items-center gap-2 rounded-md border p-3">
-      <label htmlFor="media-source-category" className="text-sm font-medium">Filter by detected public use</label>
-      <select id="media-source-category" className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm" value={category} disabled={loading || busy} onChange={e => { if (isMediaCategory(e.target.value)) { setPage(1); setCategory(e.target.value); } }}>
-        {MEDIA_CATEGORIES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </select>
-      {category !== "standard" && <Button type="button" size="sm" variant="outline" onClick={() => { setPage(1); setCategory("standard"); }}>Standard view</Button>}
-      {category !== "standard" && <p className="w-full text-xs text-muted-foreground">Labels reflect exact matches in supported public sources. Unclassified does not mean unused. {result?.meta.unsupportedReferences !== undefined && `${result.meta.unsupportedReferences} unsupported source references during scan.`} Scans share the import cooldown; retry after a few seconds if busy.</p>}
+    {!picker && <div className="space-y-2 rounded-md border p-3">
+      <p className="text-sm font-medium">Library registration date (WIB)</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-[130px] flex-1 text-xs sm:max-w-44">From<Input type="date" min="1900-01-01" max="9998-12-31" className="mt-1" value={dateDraft.from} aria-invalid={Boolean(invalidDates)} onChange={e => setDateDraft(prev => ({ ...prev, from: e.target.value }))} /></label>
+        <label className="min-w-[130px] flex-1 text-xs sm:max-w-44">Through<Input type="date" min="1900-01-01" max="9998-12-31" className="mt-1" value={dateDraft.to} aria-invalid={Boolean(invalidDates)} onChange={e => setDateDraft(prev => ({ ...prev, to: e.target.value }))} /></label>
+        <Button type="button" variant="outline" disabled={Boolean(invalidDates) || !dateChanged || loading || busy} onClick={() => { setDates({ ...dateDraft }); setPage(1); }}>Apply dates</Button>
+        {(dateDraft.from || dateDraft.to || dates.from || dates.to) && <Button type="button" variant="ghost" disabled={classifiedBusy || busy} onClick={clearDates}>Clear dates</Button>}
+      </div>
+      {invalidDates && <p role="alert" className="text-xs text-destructive">{invalidDates}</p>}
+      {(dates.from || dates.to) && <p className="text-xs font-medium">Applied: {dates.from || "Any start date"} – {dates.to || "Any end date"} (inclusive, WIB){dateChanged ? " · Unapplied changes" : ""}</p>}
+      <p className="text-xs text-muted-foreground">Imported images use the date they were registered here, not their original upload date.</p>
+    </div>}
+    {allowClassified && <div className="space-y-3 rounded-md border p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="media-source-category" className="text-sm font-medium">Filter by detected public use</label>
+        <select id="media-source-category" className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm" value={category} disabled={loading || busy} onChange={e => { if (isMediaCategory(e.target.value)) { setPage(1); setCategory(e.target.value); if (e.target.value === "standard") clearContentSearch(); } }}>
+          {MEDIA_CATEGORIES.map(item => <option key={item.value} value={item.value} disabled={contentActive && item.value === "unclassified"}>{item.label}</option>)}
+        </select>
+        {category !== "standard" && <Button type="button" size="sm" variant="outline" onClick={() => { clearContentSearch(); setCategory("standard"); }}>Standard view</Button>}
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="media-content-search" className="text-sm font-medium">Find images by linked content</label>
+        <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+          <Input id="media-content-search" className="min-w-0 flex-1" placeholder="Product name, SKU, article title, banner, portfolio…" value={contentDraft} maxLength={100} onChange={e => setContentDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); submitContentSearch(); } }} />
+          <Button type="button" disabled={loading || busy || contentDraft.trim().length < 2} onClick={submitContentSearch}><Search className="mr-1 h-4 w-4" />Find images</Button>
+          {(contentDraft || contentQuery) && <Button type="button" variant="ghost" disabled={loading || busy} onClick={() => { clearContentSearch(); setCategory("standard"); }}>Clear</Button>}
+        </div>
+        <p className="text-xs text-muted-foreground">Search saved images referenced by matching public-content records, even when the filename is random. Combines with the current file filters. Active/published sources only (where a status exists); exact supported URLs only.</p>
+        {contentActive && <p className="break-words text-sm font-medium">Content search: “{contentQuery}”</p>}
+      </div>
+      {category !== "standard" && <p className="w-full text-xs text-muted-foreground">{contentActive ? "Labels show sources that match this content search only." : "Labels reflect exact matches in supported public sources."} No supported public match does not mean unused. {result?.meta.unsupportedReferences !== undefined && `${result.meta.unsupportedReferences} unsupported source references during scan.`} Scans share the import cooldown; retry after a few seconds if busy.</p>}
     </div>}
     {!picker && <p className="text-xs text-muted-foreground">{archived ? "Archived images remain available at existing URLs." : "Upload public marketing images only. Archiving never removes existing files from Cloudinary."}</p>}
     {loading ? <p role="status" className="py-10 text-center text-sm">Loading media...</p> : error ? <div role="alert" className="space-y-2 rounded-md border p-4"><p>{error}</p><Button type="button" variant="outline" onClick={() => setReload((n) => n + 1)}>Retry</Button></div> : result && result.data.length ? <>
@@ -189,7 +264,7 @@ export function MediaLibraryPanel({ onSelect }: { onSelect?: (asset: MediaAsset)
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {result.data.map((asset) => <AssetCard key={asset.id} asset={asset} canUpdate={permission.update} busy={busy} onUpdate={update} onSelect={onSelect} />)}
       </div>
-    </> : <div className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">No images found.</div>}
+    </> : <div className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">{contentActive ? "No library images matched this content and the current filters." : "No images found."}</div>}
     {result && <div className="flex items-center justify-end gap-2">
       <Button type="button" size="sm" variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((v) => v - 1)}>Previous</Button>
       <span className="text-sm">{page} / {result.meta.totalPages}</span>
