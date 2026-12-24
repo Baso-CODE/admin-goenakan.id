@@ -15,10 +15,12 @@ import {
   type AnalyticsPeriodData,
 } from "../shared/analyticsPeriodFilter";
 
+import { PeriodComparisonTable } from "../shared/periodComparisonControls";
+import { metricSpecs, type MetricSpec } from "../shared/periodComparison";
+
 interface CustomerAnalyticsData extends AnalyticsPeriodData {
-  metrics: NonNullable<ComponentProps<typeof CustomerMetrics>["data"]> & {
-    totalUniqueCustomer: number;
-  };
+  customerType: "all" | "B2B" | "B2C";
+  metrics: ComponentProps<typeof CustomerMetrics>["data"];
 
   graphs: {
     retention: ComponentProps<typeof CustomerRetentionGraphs>["data"];
@@ -31,9 +33,54 @@ interface CustomerAnalyticsData extends AnalyticsPeriodData {
   regionData: ComponentProps<typeof CustomerRegionTable>["data"];
 }
 
+const comparisonRows = metricSpecs<CustomerAnalyticsData, CustomerAnalyticsData["metrics"]>(data => data.metrics, [
+  ["newCustomer", "New Customer"],
+  ["returningCustomer", "Returning Customer"],
+  ["totalUniqueCustomer", "Total Unique Customers"],
+]);
+
+function comparisonMoneyRows(primary: CustomerAnalyticsData, comparison: CustomerAnalyticsData | null): MetricSpec<CustomerAnalyticsData>[] {
+  const rows: MetricSpec<CustomerAnalyticsData>[] = [];
+  for (const [key, label] of [
+    ["clvByCurrency", "Observed CLV"],
+    ["cacByCurrency", "Customer Acquisition Cost"],
+    ["marketingByCurrency", "Marketing Cost"],
+  ] as const) {
+    const currencies = [...new Set([...Object.keys(primary.metrics[key]), ...Object.keys(comparison?.metrics[key] ?? {})])].sort();
+    if (currencies.length === 0) rows.push({label, value: () => null});
+    for (const code of currencies) rows.push({
+      label: label + " (" + code + ")", value: data => data.metrics[key][code] ?? null,
+      format: "money", currency: () => code,
+    });
+  }
+  return rows;
+}
+
+function CustomerAnalyticsContent({ data }: { data: CustomerAnalyticsData }) {
+  return (
+    <div className="min-w-0 space-y-6">
+      {/* CUSTOMER METRICS */}
+      <CustomerMetrics data={data.metrics} />
+
+      {/* RETENTION */}
+      <CustomerRetentionGraphs data={data.graphs.retention} />
+
+      {/* NEW VS RETURNING */}
+      <CustomerComparisonGraphs data={data.graphs.comparison} />
+
+      {/* ORDER BY CHANNEL */}
+      <CustomerChannelOrderChart data={data.graphs.channelOrders} />
+
+      {/* CUSTOMER REGION */}
+      <CustomerRegionTable data={data.regionData} />
+    </div>
+  );
+}
+
 export default function CustomerAnalyticTab() {
   const analytics = useAnalyticsPeriod<CustomerAnalyticsData>(
     "/analytics/customers",
+    true,
   );
 
   const { data } = analytics;
@@ -60,30 +107,17 @@ export default function CustomerAnalyticTab() {
       {/* FILTER & CONTENT */}
       <AnalyticsPeriodFilter
         state={analytics}
-        description="Filter aktivitas pelanggan berdasarkan periode."
+        comparisonDetails={comparison => <CustomerAnalyticsContent data={comparison} />}
+        comparisonContent={(primary, comparison, error, enabled) => (
+          <PeriodComparisonTable enabled={enabled} primary={primary} comparison={comparison} error={error} rows={[...comparisonRows, ...comparisonMoneyRows(primary, comparison)]} />
+        )}
+        description="Filter periode dan tipe pelanggan berlaku pada seluruh metrik dan grafik."
         emptyMessage={
           data?.metrics.totalUniqueCustomer === 0
-            ? "Tidak ada pelanggan dengan transaksi yang memenuhi kriteria pada periode ini. Coba gunakan Last 90 Days atau Last 1 Year."
+            ? "Tidak ada order pelanggan pada periode dan filter aktif. Grafik churn masih dapat memiliki data historis yang memenuhi kohort."
             : null
         }>
-        {data && (
-          <div className="min-w-0 space-y-6">
-            {/* CUSTOMER METRICS */}
-            <CustomerMetrics data={data.metrics} />
-
-            {/* RETENTION */}
-            <CustomerRetentionGraphs data={data.graphs.retention} />
-
-            {/* NEW VS RETURNING */}
-            <CustomerComparisonGraphs data={data.graphs.comparison} />
-
-            {/* ORDER BY CHANNEL */}
-            <CustomerChannelOrderChart data={data.graphs.channelOrders} />
-
-            {/* CUSTOMER REGION */}
-            <CustomerRegionTable data={data.regionData} />
-          </div>
-        )}
+        {data && <CustomerAnalyticsContent data={data} />}
       </AnalyticsPeriodFilter>
     </div>
   );

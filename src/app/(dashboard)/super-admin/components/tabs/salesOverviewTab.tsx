@@ -15,6 +15,9 @@ import {
   type AnalyticsPeriodData,
 } from "../shared/analyticsPeriodFilter";
 
+import { PeriodComparisonTable } from "../shared/periodComparisonControls";
+import { metricSpecs } from "../shared/periodComparison";
+
 interface SalesTrendItem {
   label: string;
   revenue: number;
@@ -35,13 +38,14 @@ interface SalesOverviewData extends AnalyticsPeriodData {
   productsPerformance: ComponentProps<typeof SalesTopBottomProducts>["data"];
 }
 
-export default function SalesOverviewTab() {
-  const analytics = useAnalyticsPeriod<SalesOverviewData>(
-    "/analytics/sales-overview",
-  );
+const comparisonRows = metricSpecs<SalesOverviewData, SalesOverviewData["metrics"]>(data => data.metrics, [
+  ["revenue", "Revenue", "legacyNominal"],
+  ["orders", "Orders"],
+  ["averagePurchase", "Average Purchase Customer", "legacyNominal"],
+  ["profit", "Profit", "legacyNominal"],
+]);
 
-  const { data } = analytics;
-
+function SalesOverviewContent({ data }: { data: SalesOverviewData }) {
   // ========================================
   // NORMALIZE CHART DATA
   // ========================================
@@ -64,6 +68,36 @@ export default function SalesOverviewTab() {
   }));
 
   return (
+    <div className="min-w-0 space-y-6">
+      {/* METRICS */}
+      <SalesOverviewCard metrics={data.metrics} />
+
+      {/* SALES TREND */}
+      <SalesOverviewGraphs data={trendData} />
+
+      {/* PRODUCT CATEGORY */}
+      <SalesCategoryPieCharts
+        hasComparison={false}
+        data={data.pieCharts}
+      />
+
+      {/* STACKED BAR */}
+      <SalesOrderStackedBar data={stackedBarData} />
+
+      {/* PRODUCT PERFORMANCE */}
+      <SalesTopBottomProducts data={data.productsPerformance} />
+    </div>
+  );
+}
+
+export default function SalesOverviewTab() {
+  const analytics = useAnalyticsPeriod<SalesOverviewData>(
+    "/analytics/sales-overview",
+  );
+
+  const { data } = analytics;
+
+  return (
     <div className="mt-6 min-w-0 space-y-6 pb-10 animate-in fade-in duration-500">
       {/* HEADER */}
       <div className="flex items-center gap-3">
@@ -83,33 +117,17 @@ export default function SalesOverviewTab() {
       {/* FILTER & CONTENT */}
       <AnalyticsPeriodFilter
         state={analytics}
+        comparisonDetails={comparison => <SalesOverviewContent data={comparison} />}
+        comparisonContent={(primary, comparison, error, enabled) => (
+          <PeriodComparisonTable enabled={enabled} primary={primary} comparison={comparison} error={error} rows={comparisonRows} />
+        )}
         description="Filter pendapatan dan transaksi berdasarkan periode."
         emptyMessage={
           data?.metrics.orders === 0
             ? "Tidak ada transaksi yang memenuhi kriteria pada periode ini. Coba gunakan rentang waktu yang lebih panjang."
             : null
         }>
-        {data && (
-          <div className="min-w-0 space-y-6">
-            {/* METRICS */}
-            <SalesOverviewCard metrics={data.metrics} />
-
-            {/* SALES TREND */}
-            <SalesOverviewGraphs data={trendData} />
-
-            {/* PRODUCT CATEGORY */}
-            <SalesCategoryPieCharts
-              hasComparison={false}
-              data={data.pieCharts}
-            />
-
-            {/* STACKED BAR */}
-            <SalesOrderStackedBar data={stackedBarData} />
-
-            {/* PRODUCT PERFORMANCE */}
-            <SalesTopBottomProducts data={data.productsPerformance} />
-          </div>
-        )}
+        {data && <SalesOverviewContent data={data} />}
       </AnalyticsPeriodFilter>
     </div>
   );

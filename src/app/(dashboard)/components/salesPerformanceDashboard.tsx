@@ -19,6 +19,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useApi } from "@/hooks/useApi";
+import { ComparisonDateFields, PeriodComparisonTable } from "../super-admin/components/shared/periodComparisonControls";
+import { EMPTY_COMPARISON, fetchPeriodPair, formatWibPeriod, metricSpecs, validatePeriodSelection, type PeriodSelection } from "../super-admin/components/shared/periodComparison";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowDown,
@@ -52,10 +54,14 @@ import {
   YAxis,
 } from "recharts";
 import ChangeSalesOwnerDialog from "./changeSalesOwnerDialog";
+import { assertSalesCurrencyResponse, formatSalesMoney as money, type SalesCurrencyMode } from "./salesPerformanceCurrency";
 
 type Seller = { id: string; name: string };
 type Metrics = {
   totalSales: number;
+  salesOrdersInCurrency: number;
+  paidInvoicesInCurrency: number;
+  outstandingInvoicesInCurrency: number;
   salesOrders: number;
   sampleOrders: number;
   averageOrderValue: number | null;
@@ -85,7 +91,9 @@ type AnalyticsData = {
   sellers: Seller[];
   chartSellers: Seller[];
   currency: string;
+  currencyMode: SalesCurrencyMode;
   currencies: string[];
+  observedCurrencies: string[];
   metrics: Metrics;
   leaderboard: Leader[];
   months: {
@@ -111,10 +119,7 @@ type AnalyticsData = {
   period: { start: string; end: string };
   generatedAt: string;
 };
-type Filter = {
-  range: string;
-  startDate: string;
-  endDate: string;
+type Filter = PeriodSelection & {
   sellerId: string;
   currency: string;
 };
@@ -124,7 +129,21 @@ const INITIAL: Filter = {
   endDate: "",
   sellerId: "all",
   currency: "auto",
+  ...EMPTY_COMPARISON,
 };
+const selectedCurrency = (data: AnalyticsData) => data.currency;
+const comparisonRows = metricSpecs<AnalyticsData, Metrics>(data => data.metrics, [
+  ["totalSales", "Total Sales", "money", selectedCurrency], ["salesOrders", "Sales Orders (All Currencies)"], ["salesOrdersInCurrency", "Sales Orders (Selected Currency)"], ["sampleOrders", "Sample Orders"],
+  ["averageOrderValue", "Average Order Value", "money", selectedCurrency],
+  ["grossPaidInvoices", "Gross Paid Invoices", "money", selectedCurrency],
+  ["outstandingInvoices", "Outstanding Invoices", "money", selectedCurrency], ["paidInvoicesInCurrency", "Paid Invoices (Selected Currency)"], ["outstandingInvoicesInCurrency", "Outstanding Invoices (Selected Currency)"],
+  ["totalCustomers", "Active Customers"], ["newCustomers", "New Customers"], ["returningCustomers", "Returning Customers"],
+  ["totalQuotation", "Quotation Created"], ["draft", "Draft"], ["sent", "Sent"], ["accepted", "Accepted"], ["rejected", "Rejected"],
+  ["acceptanceRate", "Acceptance Rate", "percent"], ["convertedToSample", "Converted to Sample"], ["convertedToSales", "Converted to Sales"],
+  ["sampleConversionRate", "Sample Conversion Rate", "percent"], ["salesConversionRate", "Sales Conversion Rate", "percent"],
+  ["avgSendingLeadTime", "Average Sending Lead Time", "days"], ["avgClosingLeadTime", "Average Closing Lead Time", "days"],
+  ["sendingLeadTimeCount", "Sending Lead Time Records"], ["closingLeadTimeCount", "Closing Lead Time Records"],
+]);
 const COLORS = [
   "#2563eb",
   "#14b8a6",
@@ -139,14 +158,7 @@ const COLORS = [
 ];
 const color = (i: number) =>
   COLORS[i] ?? `hsl(${(i * 137.508) % 360}, 65%, 45%)`;
-const count = (n: number) => new Intl.NumberFormat("en-US").format(n);
-const money = (n: number, currency: string, compact = false) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-    notation: compact ? "compact" : "standard",
-    maximumFractionDigits: compact ? 1 : 2,
-  }).format(n);
+const count = (n: number) => new Intl.NumberFormat("id-ID").format(n);
 const pct = (n: number | null) => (n === null ? "—" : `${n.toFixed(1)}%`);
 const duration = (n: number | null) =>
   n === null ? "—" : `${n.toFixed(1)} days`;
@@ -207,7 +219,7 @@ const COLUMNS: {
 }[] = [
   { key: "name", label: "Sales" },
   { key: "totalSales", label: "Total Sales" },
-  { key: "salesOrders", label: "Sales Orders" },
+  { key: "salesOrders", label: "Sales Orders (All)" },
   { key: "sampleOrders", label: "Sample" },
   { key: "totalQuotation", label: "Quotation" },
   { key: "salesConversionRate", label: "Conversion" },
@@ -249,8 +261,8 @@ function Leaderboard({
       <CardHeader>
         <CardTitle>Sales Performance Leaderboard</CardTitle>
         <p className="text-xs text-muted-foreground">
-          Klik judul kolom untuk sorting atau nama Sales untuk melihat detail
-          performanya.
+          Nominal dalam {currency}; jumlah Order dan Quotation mencakup seluruh mata uang.
+          Klik judul kolom untuk sorting atau nama Sales untuk melihat detail performanya.
         </p>
       </CardHeader>
       <CardContent>
@@ -314,7 +326,12 @@ function Leaderboard({
                     <TableCell className="whitespace-nowrap tabular-nums">
                       {money(r.totalSales, currency)}
                     </TableCell>
-                    <TableCell>{count(r.salesOrders)}</TableCell>
+                    <TableCell>
+                      {count(r.salesOrders)}
+                      <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                        {count(r.salesOrdersInCurrency)} dalam {currency}
+                      </span>
+                    </TableCell>
                     <TableCell>{count(r.sampleOrders)}</TableCell>
                     <TableCell>{count(r.totalQuotation)}</TableCell>
                     <TableCell>{pct(r.salesConversionRate)}</TableCell>
@@ -350,6 +367,8 @@ export default function SalesPerformanceDashboard({
   const [draft, setDraft] = useState<Filter>({ ...INITIAL });
   const [applied, setApplied] = useState<Filter>({ ...INITIAL });
   const [data, setData] = useState<AnalyticsData | null>(null);
+  const [comparison, setComparison] = useState<AnalyticsData | null>(null);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filterError, setFilterError] = useState<string | null>(null);
@@ -359,26 +378,31 @@ export default function SalesPerformanceDashboard({
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    const params = new URLSearchParams({ range: applied.range });
-    if (applied.range === "custom") {
-      params.set("startDate", applied.startDate);
-      params.set("endDate", applied.endDate);
-    }
-    if (applied.currency !== "auto") params.set("currency", applied.currency);
-    if (!personal && applied.sellerId !== "all")
-      params.set("salesUserId", applied.sellerId);
-    const endpoint = personal
-      ? "/analytics/sales-performance/me"
-      : "/analytics/sales-performance";
+    setComparison(null);
+    setComparisonError(null);
+    const extra: Record<string, string> = {};
+    if (applied.currency !== "auto") extra.currency = applied.currency;
+    if (!personal && applied.sellerId !== "all") extra.salesUserId = applied.sellerId;
+    const endpoint = personal ? "/analytics/sales-performance/me" : "/analytics/sales-performance";
     (async () => {
       try {
-        const res = await fetchApi(`${endpoint}?${params}`, {
-          signal: controller.signal,
-        });
-        const json = await res.json();
-        if (!res.ok || !json.success || !json.data)
-          throw new Error(json.message || "Gagal memuat Sales Performance");
-        if (active) setData(json.data);
+        const result = await fetchPeriodPair<AnalyticsData>(fetchApi, endpoint, applied, {signal: controller.signal, extra});
+        assertSalesCurrencyResponse(result.primary, applied.currency);
+        let nextComparison = result.comparison;
+        let nextComparisonError = result.comparisonError;
+        if (nextComparison) {
+          try {
+            assertSalesCurrencyResponse(nextComparison, applied.currency);
+          } catch (err) {
+            nextComparison = null;
+            nextComparisonError = err instanceof Error ? err.message : "Mata uang periode pembanding tidak sesuai.";
+          }
+        }
+        if (active) {
+          setData(result.primary);
+          setComparison(nextComparison);
+          setComparisonError(nextComparisonError);
+        }
       } catch (e) {
         if (active)
           setError(e instanceof Error ? e.message : "Gagal memuat data");
@@ -392,25 +416,16 @@ export default function SalesPerformanceDashboard({
     };
   }, [applied, personal, fetchApi, status]);
   const apply = () => {
-    setFilterError(null);
-    if (
-      draft.range === "custom" &&
-      (!draft.startDate || !draft.endDate || draft.startDate > draft.endDate)
-    ) {
-      setFilterError("Isi rentang tanggal yang valid.");
-      return;
-    }
-    if (
-      draft.range === "custom" &&
-      (Date.parse(draft.endDate) - Date.parse(draft.startDate)) / 86400000 > 366
-    ) {
-      setFilterError("Custom range maksimal 366 hari.");
-      return;
-    }
+    const validation = validatePeriodSelection(draft);
+    setFilterError(validation);
+    if (validation) return;
+    setLoading(true);
     setApplied({ ...draft });
   };
   const selectSeller = (id: string) => {
     const next = { ...applied, sellerId: id };
+    setFilterError(null);
+    setLoading(true);
     setDraft(next);
     setApplied(next);
   };
@@ -451,6 +466,7 @@ export default function SalesPerformanceDashboard({
           <label className="text-xs text-muted-foreground">Period</label>
           <Select
             value={draft.range}
+            disabled={draft.compareEnabled}
             onValueChange={(range) => setDraft((v) => ({ ...v, range }))}>
             <SelectTrigger className="bg-background w-full">
               <SelectValue />
@@ -476,11 +492,11 @@ export default function SalesPerformanceDashboard({
           <>
             <div>
               <label className="text-xs text-muted-foreground">
-                Start Date
+                Primary Start Date
               </label>
               <Input
                 type="date"
-                aria-label="Start Date"
+                aria-label="Primary Start Date"
                 value={draft.startDate}
                 max={draft.endDate || undefined}
                 onChange={(e) =>
@@ -489,10 +505,10 @@ export default function SalesPerformanceDashboard({
               />
             </div>
             <div>
-              <label className="text-xs text-muted-foreground">End Date</label>
+              <label className="text-xs text-muted-foreground">Primary End Date</label>
               <Input
                 type="date"
-                aria-label="End Date"
+                aria-label="Primary End Date"
                 value={draft.endDate}
                 min={draft.startDate || undefined}
                 onChange={(e) =>
@@ -525,21 +541,17 @@ export default function SalesPerformanceDashboard({
           </div>
         )}
         <div className="w-full sm:w-32">
-          <label className="text-xs text-muted-foreground">Currency</label>
+          <label htmlFor="sales-performance-currency" className="text-xs text-muted-foreground">Currency</label>
           <Select
             value={draft.currency}
+            disabled={loading || status !== "authenticated"}
             onValueChange={(currency) => setDraft((v) => ({ ...v, currency }))}>
-            <SelectTrigger className="bg-background w-full">
+            <SelectTrigger id="sales-performance-currency" className="bg-background w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="auto">Auto</SelectItem>
-              {[
-                ...new Set([
-                  ...(data?.currencies ?? []),
-                  ...(draft.currency !== "auto" ? [draft.currency] : []),
-                ]),
-              ].map((c) => (
+              {(data?.currencies ?? []).map((c) => (
                 <SelectItem key={c} value={c}>
                   {c}
                 </SelectItem>
@@ -547,9 +559,16 @@ export default function SalesPerformanceDashboard({
             </SelectContent>
           </Select>
         </div>
-        <Button onClick={apply} disabled={loading}>
+        <ComparisonDateFields value={draft} onChange={patch => setDraft(previous => ({ ...previous, ...patch }))} disabled={loading} />
+        <Button onClick={apply} disabled={loading || status !== "authenticated"}>
           Apply Filter
         </Button>
+        <Button type="button" variant="outline" disabled={loading || status !== "authenticated"}
+          onClick={() => { setDraft({ ...INITIAL }); setApplied({ ...INITIAL }); setFilterError(null); setLoading(true); }}>
+          Reset
+        </Button>
+        <Button type="button" variant="outline" disabled={loading || status !== "authenticated"}
+          onClick={() => setApplied(v => ({ ...v }))}>Refresh</Button>
       </div>
       {filterError && (
         <p
@@ -558,7 +577,9 @@ export default function SalesPerformanceDashboard({
           {filterError}
         </p>
       )}
-      {loading ? (
+      {status === "unauthenticated" ? (
+        <p className="text-sm text-muted-foreground">Silakan login kembali.</p>
+      ) : loading || status === "loading" ? (
         <div className="flex h-64 flex-col items-center justify-center gap-3 text-muted-foreground">
           <Loader2 className="h-7 w-7 animate-spin" />
           Memuat Sales Performance...
@@ -582,20 +603,33 @@ export default function SalesPerformanceDashboard({
           <>
             <p className="text-xs text-muted-foreground">
               {dateLabel(data.period.start)} – {dateLabel(data.period.end)} ·{" "}
-              {currency} ·{" "}
+              {data.currencyMode === "auto" ? `Auto → ${currency}` : currency} ·{" "}
               {personal
                 ? "Personal"
                 : applied.sellerId === "all"
                   ? "All Admin Sales"
                   : data.sellers.find((s) => s.id === applied.sellerId)?.name}
             </p>
+            <div className="rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground space-y-1">
+              {data.currencyMode === "auto" && <p>Auto memilih IDR jika ada Sales Order / Invoice yang memenuhi syarat dalam IDR; jika tidak, kode pertama menurut abjad dalam data periode. Saat periode kosong, gunakan IDR atau kode pertama yang terdaftar di master.</p>}
+              <p>Nominal dihitung dalam mata uang asli, tidak dikonversi. Jumlah Order, Customer, Quotation, conversion rate dan lead time mencakup semua mata uang.</p>
+              {data.metrics.salesOrdersInCurrency === 0 && <p>Tidak ada Sales Order dalam {currency} pada periode ini. Total Sales = 0; Average Order Value tidak tersedia. Invoice dapat tetap tersedia.</p>}
+              {applied.compareEnabled && comparison && <p>Periode pembanding: <strong className="text-foreground">{comparison.currencyMode === "auto" ? `Auto → ${comparison.currency}` : comparison.currency}</strong>.</p>}
+            </div>
+            <PeriodComparisonTable enabled={applied.compareEnabled} primary={data} comparison={comparison} error={comparisonError} rows={comparisonRows} />
+            {applied.compareEnabled && comparison && applied.currency === "auto" && data.currency !== comparison.currency && (
+              <p role="status" className="rounded-lg border p-3 text-xs text-muted-foreground">
+                Auto memilih {data.currency} untuk periode utama dan {comparison.currency} untuk periode pembanding. Selisih nilai uang tidak dihitung; pilih mata uang yang sama untuk membandingkan nominal.
+              </p>
+            )}
+            {applied.compareEnabled && <h3 className="text-base font-semibold">Primary period · {formatWibPeriod(data.period)}</h3>}
             <section className="space-y-3">
               <h3 className="font-semibold">Sales Overview</h3>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <Metric
                   title="Total Sales"
                   value={money(m.totalSales, currency)}
-                  detail="Nilai SALES Order non-CANCELLED"
+                  detail={`Nilai ${count(m.salesOrdersInCurrency)} Sales Order non-CANCELLED dalam ${currency}`}
                   icon={Wallet}
                 />
                 <Metric
@@ -623,13 +657,13 @@ export default function SalesPerformanceDashboard({
                 <Metric
                   title="Gross Paid Invoices"
                   value={money(m.grossPaidInvoices, currency)}
-                  detail="Nilai Invoice PAID berdasarkan tanggal bayar, sebelum refund"
+                  detail={`${count(m.paidInvoicesInCurrency)} Invoice PAID dalam ${currency}, sebelum refund`}
                   icon={CheckCircle2}
                 />
                 <Metric
                   title="Outstanding Invoices"
                   value={money(m.outstandingInvoices, currency)}
-                  detail="Invoice terbit dalam periode, kini UNPAID / OVERDUE"
+                  detail={`${count(m.outstandingInvoicesInCurrency)} Invoice dalam ${currency}, terbit pada periode dan kini UNPAID / OVERDUE`}
                   icon={Receipt}
                 />
                 <Metric
@@ -696,6 +730,7 @@ export default function SalesPerformanceDashboard({
                   </p>
                 </CardHeader>
                 <CardContent>
+                  {m.salesOrdersInCurrency === 0 ? <p className="flex min-h-[220px] items-center justify-center text-center text-sm text-muted-foreground">Tidak ada Sales Order dalam {currency} untuk periode utama.</p> : (
                   <div className="h-[340px] w-full min-w-0">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
@@ -706,12 +741,12 @@ export default function SalesPerformanceDashboard({
                         <YAxis
                           width={90}
                           tickFormatter={(v) =>
-                            money(Number(v), currency, true)
+                            money(v, currency, true)
                           }
                           tick={{ fontSize: 11 }}
                         />
                         <Tooltip
-                          formatter={(v) => money(Number(v), currency)}
+                          formatter={(v) => money(v, currency)}
                           contentStyle={{
                             borderRadius: 8,
                             fontSize: 12,
@@ -731,7 +766,7 @@ export default function SalesPerformanceDashboard({
                         ))}
                       </BarChart>
                     </ResponsiveContainer>
-                  </div>
+                  </div>)}
                 </CardContent>
               </Card>
               <Card className="min-w-0">

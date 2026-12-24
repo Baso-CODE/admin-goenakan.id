@@ -19,6 +19,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useApi } from "@/hooks/useApi";
+import { ComparisonDateFields, PeriodComparisonTable } from "../shared/periodComparisonControls";
+import { EMPTY_COMPARISON, fetchPeriodPair, formatWibPeriod, metricSpecs, validatePeriodSelection, type PeriodSelection } from "../shared/periodComparison";
 import type { LucideIcon } from "lucide-react";
 import {
   CalendarDays,
@@ -158,10 +160,7 @@ type AnalyticsData = {
     linkedSalesOtherCurrency: number;
   };
 };
-type Filter = {
-  range: string;
-  startDate: string;
-  endDate: string;
+type Filter = PeriodSelection & {
   salesUserId: string;
   currency: string;
 };
@@ -171,7 +170,31 @@ const INITIAL: Filter = {
   endDate: "",
   salesUserId: "all",
   currency: "IDR",
+  ...EMPTY_COMPARISON,
 };
+const sampleCurrency = (data: AnalyticsData) => data.filters.currency;
+const comparisonRows = metricSpecs<AnalyticsData, Metrics>(data => data.metrics, [
+  ["totalSamples", "Total Sample Orders"], ["sampleCustomers", "Sample Customers"],
+  ["convertedSamples", "Converted Samples"], ["unconvertedSamples", "Unconverted Samples"],
+  ["sampleConversionRate", "Sample Conversion Rate", "percent"], ["convertedCustomers", "Converted Customers"],
+  ["customerConversionRate", "Customer Conversion Rate", "percent"],
+  ["newConvertedCustomers", "New Converted Customers"], ["returningConvertedCustomers", "Returning Converted Customers"],
+  ["averageConversionDays", "Average Conversion Time", "days"], ["conversionLeadTimeCount", "Conversion Lead Time Records"],
+  ["totalLinkedSalesOrders", "Linked Sales Orders"],
+  ["totalSampleValue", "Sample Order Value", "money", sampleCurrency],
+  ["totalSampleCost", "Approved Sample Cost", "money", sampleCurrency],
+  ["convertedSalesValue", "Converted Sales Value", "money", sampleCurrency],
+  ["revenueToCostRatio", "Revenue / Cost Ratio", "ratio"],
+  ["costPerConversion", "Cost per Conversion", "money", sampleCurrency],
+  ["costCoverageRate", "Cost Coverage", "percent"],
+  ["totalFollowUps", "Total Follow-ups"], ["completedFollowUps", "Completed Follow-ups"],
+  ["pendingFollowUps", "Pending Follow-ups"], ["overdueFollowUps", "Pending Past Recorded Date"],
+  ["followUpCompletionRate", "Follow-up Completion Rate", "percent"],
+  ["samplesWithFollowUps", "Samples with Follow-ups"], ["samplesWithCompletedFollowUps", "Samples with Completed Follow-ups"],
+  ["samplesWithoutFollowUps", "Samples without Follow-ups"], ["averageFollowUpsPerSample", "Average Follow-ups per Sample"],
+  ["sampleOrdersInCurrency", "Sample Orders in Currency"], ["linkedSalesOrdersInCurrency", "Linked Sales Orders in Currency"],
+  ["approvedCostSamples", "Approved Cost Samples"], ["costSamplesInCurrency", "Cost Samples in Currency"],
+]);
 const RANGES = [
   ["today", "Today"],
   ["7days", "Last 7 Days"],
@@ -791,6 +814,8 @@ export default function SampleAnalyticTab() {
   const [applied, setApplied] = useState<Filter>({ ...INITIAL });
   const [page, setPage] = useState(1);
   const [data, setData] = useState<AnalyticsData | null>(null);
+  const [comparison, setComparison] = useState<AnalyticsData | null>(null);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filterError, setFilterError] = useState<string | null>(null);
@@ -801,33 +826,21 @@ export default function SampleAnalyticTab() {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    const params = new URLSearchParams({
-      range: applied.range,
-      currency: applied.currency,
-      page: String(page),
-      limit: "20",
-    });
-    if (applied.range === "custom") {
-      params.set("startDate", applied.startDate);
-      params.set("endDate", applied.endDate);
-    }
-    if (applied.salesUserId !== "all")
-      params.set("salesUserId", applied.salesUserId);
+    setComparison(null);
+    setComparisonError(null);
+    const extra: Record<string, string> = {currency: applied.currency, page: String(page), limit: "20"};
+    if (applied.salesUserId !== "all") extra.salesUserId = applied.salesUserId;
     void (async () => {
       try {
-        const response = await fetchApi(
-          `/analytics/samples?${params.toString()}`,
-          { signal: controller.signal },
-        );
-        const result = await response.json().catch(() => null);
-        if (
-          !response.ok ||
-          !result?.success ||
-          !result?.data?.metrics ||
-          !result?.data?.details
-        )
-          throw new Error(result?.message || "Gagal memuat Sample Analytics.");
-        if (active) setData(result.data as AnalyticsData);
+        const result = await fetchPeriodPair<AnalyticsData>(fetchApi, "/analytics/samples", applied, {
+          signal: controller.signal, extra, comparisonExtra: {page: "1"},
+        });
+        if (!result.primary.metrics || !result.primary.details) throw new Error("Gagal memuat Sample Analytics.");
+        if (active) {
+          setData(result.primary);
+          setComparison(result.comparison);
+          setComparisonError(result.comparisonError);
+        }
       } catch (e) {
         if (active)
           setError(
@@ -843,30 +856,17 @@ export default function SampleAnalyticTab() {
     };
   }, [applied, page, refresh, fetchApi, status]);
   const apply = () => {
-    setFilterError(null);
-    if (draft.range === "custom") {
-      if (
-        !draft.startDate ||
-        !draft.endDate ||
-        draft.startDate > draft.endDate
-      ) {
-        setFilterError("Isi rentang tanggal yang valid.");
-        return;
-      }
-      if (
-        (Date.parse(draft.endDate) - Date.parse(draft.startDate)) / 86400000 >
-        366
-      ) {
-        setFilterError("Custom range maksimal 366 hari.");
-        return;
-      }
-    }
+    const validation = validatePeriodSelection(draft);
+    setFilterError(validation);
+    if (validation) return;
+    setLoading(true);
     setPage(1);
     setApplied({ ...draft });
   };
   const selectOwner = (id: string) => {
     const next = { ...applied, salesUserId: id };
     setFilterError(null);
+    setLoading(true);
     setDraft(next);
     setPage(1);
     setApplied(next);
@@ -918,8 +918,9 @@ export default function SampleAnalyticTab() {
           </label>
           <Select
             value={draft.range}
+            disabled={draft.compareEnabled}
             onValueChange={(range) =>
-              setDraft((d) => ({ ...d, range, salesUserId: "all" }))
+              setDraft((d) => ({ ...d, range }))
             }>
             <SelectTrigger id="sample-period" className="w-full">
               <SelectValue />
@@ -939,7 +940,7 @@ export default function SampleAnalyticTab() {
               <label
                 className="text-xs text-muted-foreground"
                 htmlFor="sample-start">
-                Start Date
+                Primary Start Date
               </label>
               <Input
                 id="sample-start"
@@ -949,7 +950,6 @@ export default function SampleAnalyticTab() {
                   setDraft((d) => ({
                     ...d,
                     startDate: e.target.value,
-                    salesUserId: "all",
                   }))
                 }
               />
@@ -958,7 +958,7 @@ export default function SampleAnalyticTab() {
               <label
                 className="text-xs text-muted-foreground"
                 htmlFor="sample-end">
-                End Date
+                Primary End Date
               </label>
               <Input
                 id="sample-end"
@@ -968,7 +968,6 @@ export default function SampleAnalyticTab() {
                   setDraft((d) => ({
                     ...d,
                     endDate: e.target.value,
-                    salesUserId: "all",
                   }))
                 }
               />
@@ -1020,6 +1019,7 @@ export default function SampleAnalyticTab() {
             </SelectContent>
           </Select>
         </div>
+        <ComparisonDateFields value={draft} onChange={patch => setDraft(previous => ({ ...previous, ...patch }))} disabled={loading} />
         <Button type="submit" disabled={loading || status !== "authenticated"}>
           Apply Filter
         </Button>
@@ -1065,10 +1065,19 @@ export default function SampleAnalyticTab() {
                 converted.
               </p>
             </div>
+            <PeriodComparisonTable enabled={applied.compareEnabled} primary={data} comparison={comparison} error={comparisonError} rows={comparisonRows} />
+            {applied.compareEnabled && <h3 className="text-base font-semibold">Primary period · {formatWibPeriod(data.period)}</h3>}
             <SampleOverview data={data} />
             <SalesTable data={data} onSelect={selectOwner} />
             <DetailTable data={data} loading={loading} onPage={setPage} />
             <Quality data={data} />
+            {applied.compareEnabled && comparison && (
+              <section className="min-w-0 space-y-5 border-t pt-5">
+                <h3 className="text-base font-semibold">Comparison period · {formatWibPeriod(comparison.period)}</h3>
+                <SampleOverview data={comparison} />
+                <Quality data={comparison} />
+              </section>
+            )}
           </>
         )
       )}
