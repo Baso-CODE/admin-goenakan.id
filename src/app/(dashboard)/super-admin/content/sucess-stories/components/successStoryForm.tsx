@@ -15,13 +15,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { Resolver, useForm } from "react-hook-form";
@@ -39,6 +32,7 @@ import {
   Type,
   UploadCloud,
   Video,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -48,14 +42,16 @@ const storySchema = z.object({
   media1AssetId: z.string().optional(),
   media2AssetId: z.string().optional(),
   titleId: z.string().min(5, "Judul (ID) minimal 5 karakter"),
-  clientId: z.string().min(1, "Client wajib dipilih"),
+  clientIds: z.array(z.string().min(1)).min(1, "Pilih minimal satu klien")
+    .max(100, "Maksimal 100 klien")
+    .refine((ids) => new Set(ids).size === ids.length, "Klien tidak boleh duplikat"),
   sideContentHtmlId: z.string().optional(),
   mainContentHtmlId: z.string().optional(),
 });
 
 export type SuccessStoryFormValues = z.infer<typeof storySchema>;
 
-type ClientData = {
+export type ClientData = {
   id: string;
   name: string;
 };
@@ -70,6 +66,7 @@ export default function SuccessStoryForm({
     heroImageUrl?: string;
     media1Url?: string;
     media2Url?: string;
+    selectedClients?: ClientData[];
   };
   onSubmit: (
     data: SuccessStoryFormValues & {
@@ -88,6 +85,9 @@ export default function SuccessStoryForm({
 
   const [clients, setClients] = useState<ClientData[]>([]);
   const [loadingClients, setLoadingClients] = useState(true);
+  const [clientLoadError, setClientLoadError] = useState(false);
+  const [reloadClients, setReloadClients] = useState(0);
+  const [clientSearch, setClientSearch] = useState("");
 
   // === STATES UNTUK PREVIEW FILE ===
   const [previewHero, setPreviewHero] = useState<string | null>(
@@ -111,7 +111,7 @@ export default function SuccessStoryForm({
     resolver: zodResolver(storySchema) as Resolver<SuccessStoryFormValues>,
     defaultValues: initialData ?? {
       titleId: "",
-      clientId: "",
+      clientIds: [],
       sideContentHtmlId: "",
       mainContentHtmlId: "",
     },
@@ -123,21 +123,40 @@ export default function SuccessStoryForm({
     isLoading || isSubmitting || formIsSubmitting || isUploadingToCloudinary;
 
   useEffect(() => {
+    let active = true;
     const getClients = async () => {
+      setLoadingClients(true);
+      setClientLoadError(false);
       try {
         const res = await fetchApi("/clients/order");
-        if (res.ok) {
-          const json = await res.json();
-          setClients(json.data || json || []);
+        if (!res.ok) throw new Error("Gagal memuat klien");
+        const json = await res.json();
+        const list: unknown = json.data ?? json;
+        if (!Array.isArray(list)) throw new Error("Data klien tidak valid");
+        const options = new Map<string, ClientData>();
+        for (const entry of list) {
+          if (typeof entry?.id === "string" && entry.id &&
+              typeof entry.name === "string") {
+            options.set(entry.id, { id: entry.id, name: entry.name || "-" });
+          }
         }
-      } catch (error) {
-        console.error("Gagal memuat client:", error);
+        if (active) setClients([...options.values()]);
+      } catch {
+        if (active) setClientLoadError(true);
       } finally {
-        setLoadingClients(false);
+        if (active) setLoadingClients(false);
       }
     };
-    getClients();
-  }, [fetchApi]);
+    void getClients();
+    return () => { active = false; };
+  }, [fetchApi, reloadClients]);
+
+  const clientLabels = new Map(
+    [...(initialData?.selectedClients ?? []), ...clients].map((client) => [client.id, client.name]),
+  );
+  const visibleClients = clients.filter((client) =>
+    client.name.toLocaleLowerCase().includes(clientSearch.trim().toLocaleLowerCase()),
+  );
 
   // Handler file
   const handleHeroChange = (file: File) => {
@@ -509,31 +528,79 @@ export default function SuccessStoryForm({
                 <div className="col-span-1">
                   <FormField
                     control={form.control}
-                    name="clientId"
+                    name="clientIds"
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Pilih Klien *</FormLabel>
-                        <Select
-                          onValueChange={field.onChange}
-                          value={field.value}
-                          disabled={loadingClients || isCurrentlySubmitting}>
+                        <div className="space-y-2 rounded-md border p-3">
+                          <div className="text-xs text-muted-foreground">
+                            {field.value.length} klien dipilih (maks. 100)
+                          </div>
+                          {field.value.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {field.value.map((clientId, index) => (
+                                <span key={clientId} className="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted px-2 py-1 text-xs">
+                                  <span className="break-all">
+                                    {clientLabels.get(clientId) ?? "Klien tidak tersedia"}
+                                    {index === 0 ? " (utama)" : ""}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={isCurrentlySubmitting}
+                                    className="shrink-0 rounded p-0.5 hover:bg-background disabled:opacity-50"
+                                    aria-label={`Hapus ${clientLabels.get(clientId) ?? "klien"}`}
+                                    onClick={() => field.onChange(field.value.filter((id) => id !== clientId))}>
+                                    <X className="size-3.5" />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
                           <FormControl>
-                            <SelectTrigger>
-                              <SelectValue
-                                placeholder={
-                                  loadingClients ? "Memuat..." : "Pilih Klien"
-                                }
-                              />
-                            </SelectTrigger>
+                            <Input
+                              value={clientSearch}
+                              onChange={(event) => setClientSearch(event.target.value)}
+                              onBlur={field.onBlur}
+                              onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+                              disabled={loadingClients || clientLoadError || isCurrentlySubmitting}
+                              placeholder="Cari nama klien..."
+                            />
                           </FormControl>
-                          <SelectContent>
-                            {clients.map((client) => (
-                              <SelectItem key={client.id} value={client.id}>
-                                {client.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          {loadingClients ? (
+                            <p className="text-sm text-muted-foreground">Memuat klien...</p>
+                          ) : clientLoadError ? (
+                            <div className="space-y-2">
+                              <p role="alert" className="text-sm text-destructive">Gagal memuat daftar klien. Pilihan sebelumnya tetap tersimpan.</p>
+                              <Button type="button" variant="outline" size="sm" disabled={isCurrentlySubmitting} onClick={() => setReloadClients((n) => n + 1)}>
+                                Coba lagi
+                              </Button>
+                            </div>
+                          ) : (
+                            <div role="group" aria-label="Daftar klien" className="max-h-52 overflow-y-auto rounded-md border">
+                              {visibleClients.length === 0 ? (
+                                <p className="p-3 text-sm text-muted-foreground">Klien tidak ditemukan.</p>
+                              ) : visibleClients.map((client) => {
+                                const checked = field.value.includes(client.id);
+                                return (
+                                  <label key={client.id} className="flex cursor-pointer items-start gap-2 border-b p-2.5 text-sm last:border-b-0 hover:bg-muted/50">
+                                    <input
+                                      type="checkbox"
+                                      className="mt-0.5 size-4 shrink-0 accent-primary"
+                                      checked={checked}
+                                      disabled={isCurrentlySubmitting || (!checked && field.value.length >= 100)}
+                                      onChange={(event) => field.onChange(
+                                        event.target.checked
+                                          ? [...field.value, client.id]
+                                          : field.value.filter((id) => id !== client.id),
+                                      )}
+                                    />
+                                    <span className="min-w-0 break-words">{client.name}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                         <FormMessage />
                       </FormItem>
                     )}

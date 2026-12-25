@@ -96,7 +96,7 @@ export default function AddSuccessStory() {
        * ==========================================
        */
       // Rute sudah dirapikan agar konsisten
-      router.push("/super-admin/content/success-stories");
+      router.push("/super-admin/content/sucess-stories");
       router.refresh();
     } catch (error) {
       console.error("❌ Create Success Story Error:", error);
@@ -125,7 +125,7 @@ export default function AddSuccessStory() {
   return (
     <div className="space-y-4 mx-auto">
       <Link
-        href="/super-admin/success-stories"
+        href="/super-admin/content/sucess-stories"
         className="inline-flex items-center text-sm font-medium text-muted-foreground hover:text-primary mb-2 transition-colors">
         <ChevronLeft className="w-4 h-4 mr-1" />
         Kembali ke Daftar
