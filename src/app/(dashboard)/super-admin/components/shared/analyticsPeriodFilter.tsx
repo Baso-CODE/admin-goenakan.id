@@ -22,6 +22,13 @@ import {
 } from "lucide-react";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { ComparisonDateFields } from "./periodComparisonControls";
+import {
+  EMPTY_COMPARISON, fetchPeriodPair, formatWibPeriod, jakartaDate,
+  periodSelectionChanged, validatePeriodSelection,
+  type AnalyticsPeriodData, type PeriodSelection,
+} from "./periodComparison";
+export type { AnalyticsPeriodData } from "./periodComparison";
 
 // ==========================================
 // CONFIGURATION
@@ -36,97 +43,44 @@ export const DATE_RANGE_OPTIONS = [
   { value: "custom", label: "Custom Range" },
 ] as const;
 
-export interface AnalyticsDateFilter {
-  range: string;
-  startDate: string;
-  endDate: string;
-}
-
-export interface AnalyticsPeriodData {
-  period: {
-    start: string;
-    end: string;
-  };
-}
+export const CUSTOMER_TYPES = [
+  { value: "all", label: "All Cust" },
+  { value: "B2B", label: "B2B" },
+  { value: "B2C", label: "B2C" },
+] as const;
+export type CustomerType = (typeof CUSTOMER_TYPES)[number]["value"];
+export type AnalyticsDateFilter = PeriodSelection & { customerType?: CustomerType };
 
 const DEFAULT_FILTER: AnalyticsDateFilter = {
   range: "30days",
   startDate: "",
   endDate: "",
+  ...EMPTY_COMPARISON,
 };
-
-const DAY_MS = 86_400_000;
-
-// ==========================================
-// DATE HELPERS
-// ==========================================
-function formatDate(value: string): string {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Jakarta",
-  }).format(date);
-}
-
-function getTodayWib(): string {
-  return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-function validateFilter(filter: AnalyticsDateFilter): string | null {
-  if (filter.range !== "custom") {
-    return null;
-  }
-
-  if (!filter.startDate || !filter.endDate) {
-    return "Start Date dan End Date wajib diisi.";
-  }
-
-  if (filter.startDate > filter.endDate) {
-    return "Start Date tidak boleh melebihi End Date.";
-  }
-
-  if (filter.endDate > getTodayWib()) {
-    return "End Date tidak boleh melebihi hari ini.";
-  }
-
-  const duration =
-    (Date.parse(filter.endDate) - Date.parse(filter.startDate)) / DAY_MS;
-
-  if (!Number.isFinite(duration)) {
-    return "Rentang tanggal tidak valid.";
-  }
-
-  if (duration > 366) {
-    return "Custom range maksimal 366 hari.";
-  }
-
-  return null;
-}
+const getTodayWib = () => jakartaDate();
 
 // ==========================================
 // SHARED ANALYTICS HOOK
 // ==========================================
 export function useAnalyticsPeriod<T extends AnalyticsPeriodData>(
   endpoint: string,
+  customerFilter = false,
 ) {
   const { fetchApi, status } = useApi();
 
   const [draft, setDraft] = useState<AnalyticsDateFilter>({
     ...DEFAULT_FILTER,
+    ...(customerFilter ? { customerType: "all" as const } : {}),
   });
 
   const [applied, setApplied] = useState<AnalyticsDateFilter>({
     ...DEFAULT_FILTER,
+    ...(customerFilter ? { customerType: "all" as const } : {}),
   });
 
   const [data, setData] = useState<T | null>(null);
+  const [comparison, setComparison] = useState<T | null>(null);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
 
@@ -150,37 +104,18 @@ export function useAnalyticsPeriod<T extends AnalyticsPeriodData>(
       setLoading(true);
       setError(null);
       setData(null);
+      setComparison(null);
+      setComparisonError(null);
 
       try {
-        const params = new URLSearchParams({
-          range: applied.range,
-        });
-
-        if (applied.range === "custom") {
-          params.set("startDate", applied.startDate);
-
-          params.set("endDate", applied.endDate);
-        }
-
-        const response = await fetchApi(`${endpoint}?${params.toString()}`, {
+        const result = await fetchPeriodPair<T>(fetchApi, endpoint, applied, {
           signal: controller.signal,
-          cache: "no-store",
+          extra: customerFilter ? { customerType: applied.customerType ?? "all" } : undefined,
         });
-
-        const result = await response.json().catch(() => null);
-
-        if (
-          !response.ok ||
-          !result?.success ||
-          !result?.data ||
-          !result.data.period?.start ||
-          !result.data.period?.end
-        ) {
-          throw new Error(result?.message || "Gagal memuat data analytics.");
-        }
-
         if (active) {
-          setData(result.data as T);
+          setData(result.primary);
+          setComparison(result.comparison);
+          setComparisonError(result.comparisonError);
         }
       } catch (err) {
         if (!active) return;
@@ -203,13 +138,13 @@ export function useAnalyticsPeriod<T extends AnalyticsPeriodData>(
       active = false;
       controller.abort();
     };
-  }, [endpoint, applied, fetchApi, status]);
+  }, [endpoint, applied, fetchApi, status, customerFilter]);
 
   // ========================================
   // APPLY FILTER
   // ========================================
   const applyFilter = () => {
-    const validation = validateFilter(draft);
+    const validation = validatePeriodSelection(draft);
 
     setFilterError(validation);
 
@@ -228,8 +163,9 @@ export function useAnalyticsPeriod<T extends AnalyticsPeriodData>(
     setData(null);
     setLoading(true);
 
-    setDraft({ ...DEFAULT_FILTER });
-    setApplied({ ...DEFAULT_FILTER });
+    const reset: AnalyticsDateFilter = { ...DEFAULT_FILTER, ...(customerFilter ? { customerType: "all" } : {}) };
+    setDraft({ ...reset });
+    setApplied({ ...reset });
   };
 
   // ========================================
@@ -241,11 +177,7 @@ export function useAnalyticsPeriod<T extends AnalyticsPeriodData>(
     setApplied({ ...applied });
   };
 
-  const isDirty =
-    draft.range !== applied.range ||
-    (draft.range === "custom" &&
-      (draft.startDate !== applied.startDate ||
-        draft.endDate !== applied.endDate));
+  const isDirty = periodSelectionChanged(draft, applied) || draft.customerType !== applied.customerType;
 
   const activeLabel =
     DATE_RANGE_OPTIONS.find((option) => option.value === applied.range)
@@ -256,6 +188,8 @@ export function useAnalyticsPeriod<T extends AnalyticsPeriodData>(
     setDraft,
     applied,
     data,
+    comparison,
+    comparisonError,
 
     isLoading: status === "loading" || (status === "authenticated" && loading),
 
@@ -267,6 +201,7 @@ export function useAnalyticsPeriod<T extends AnalyticsPeriodData>(
     filterError,
     isDirty,
     activeLabel,
+    customerFilter,
     applyFilter,
     resetFilter,
     refresh,
@@ -281,6 +216,8 @@ interface AnalyticsPeriodFilterProps<T extends AnalyticsPeriodData> {
   description?: string;
   emptyMessage?: string | null;
   children?: ReactNode;
+  comparisonDetails?: (data: T) => ReactNode;
+  comparisonContent?: (primary: T, comparison: T | null, error: string | null, enabled: boolean) => ReactNode;
 }
 
 export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
@@ -288,16 +225,22 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
   description = "Filter ini memengaruhi seluruh metrik dan grafik di bawah.",
   emptyMessage,
   children,
+  comparisonContent,
+  comparisonDetails,
 }: AnalyticsPeriodFilterProps<T>) {
   const {
     draft,
     setDraft,
     data,
+    applied,
+    comparison,
+    comparisonError,
     isLoading,
     error,
     filterError,
     isDirty,
     activeLabel,
+    customerFilter,
     applyFilter,
     resetFilter,
     refresh,
@@ -349,6 +292,7 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
 
             <Select
               value={draft.range}
+              disabled={draft.compareEnabled}
               onValueChange={(range) =>
                 setDraft((previous) => ({
                   ...previous,
@@ -371,6 +315,24 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
             </Select>
           </div>
 
+          {customerFilter && (
+            <div className="w-full space-y-1.5 sm:w-[180px]">
+              <label htmlFor="analytics-customer-type" className="text-xs font-medium text-muted-foreground">Customer</label>
+              <Select value={draft.customerType ?? "all"} onValueChange={value => {
+                if (CUSTOMER_TYPES.some(option => option.value === value)) {
+                  setDraft(previous => ({ ...previous, customerType: value as CustomerType }));
+                }
+              }}>
+                <SelectTrigger id="analytics-customer-type" className="w-full bg-background">
+                  <SelectValue placeholder="All Cust" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CUSTOMER_TYPES.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
           {/* CUSTOM DATE */}
           {draft.range === "custom" && (
             <>
@@ -378,7 +340,7 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
                 <label
                   htmlFor="analytics-start-date"
                   className="text-xs font-medium text-muted-foreground">
-                  Start Date
+                  Primary Start Date
                 </label>
 
                 <Input
@@ -400,7 +362,7 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
                 <label
                   htmlFor="analytics-end-date"
                   className="text-xs font-medium text-muted-foreground">
-                  End Date
+                  Primary End Date
                 </label>
 
                 <Input
@@ -420,6 +382,8 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
               </div>
             </>
           )}
+
+          <ComparisonDateFields value={draft} onChange={patch => setDraft(previous => ({ ...previous, ...patch }))} disabled={isLoading} />
 
           {/* ACTION BUTTONS */}
           <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -460,14 +424,11 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
             <CalendarCheck className="h-4 w-4 text-muted-foreground" />
 
             <div>
-              <p className="text-xs font-medium">{activeLabel}</p>
+              <p className="text-xs font-medium">{activeLabel}{customerFilter ? " · " + (CUSTOMER_TYPES.find(option => option.value === applied.customerType)?.label ?? "All Cust") : ""}</p>
 
               {data?.period && (
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {formatDate(data.period.start)}
-                  {" – "}
-                  {formatDate(data.period.end)}
-                  {" · WIB"}
+                  {formatWibPeriod(data.period)} · WIB
                 </p>
               )}
             </div>
@@ -517,11 +478,13 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
             variant="outline"
             size="sm"
             onClick={() =>
-              setDraft({
+              setDraft(previous => ({
+                ...previous,
                 range: "90days",
                 startDate: "",
                 endDate: "",
-              })
+                ...EMPTY_COMPARISON,
+              }))
             }>
             Select Last 90 Days
           </Button>
@@ -529,7 +492,21 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
       )}
 
       {/* ANALYTICS CONTENT */}
-      {!isLoading && !error && data && children}
+      {!isLoading && !error && data && (
+        <>
+          {comparisonContent?.(data, comparison, comparisonError, applied.compareEnabled)}
+          {applied.compareEnabled && (
+            <h3 className="text-base font-semibold">Primary period · {formatWibPeriod(data.period)}</h3>
+          )}
+          {children}
+          {applied.compareEnabled && comparison && comparisonDetails && (
+            <section className="min-w-0 space-y-5 border-t pt-5">
+              <h3 className="text-base font-semibold">Comparison period · {formatWibPeriod(comparison.period)}</h3>
+              {comparisonDetails(comparison)}
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
 }

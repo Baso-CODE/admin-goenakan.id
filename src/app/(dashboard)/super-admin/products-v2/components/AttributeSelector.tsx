@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { useApi } from "@/hooks/useApi";
+import { uploadSignedMedia } from "@/lib/signed-media-upload";
 import { ArrowDown, ArrowUp, GripVertical, ListChecks, Loader2, Plus, Trash2, Pencil, Check, ChevronsUpDown, Info } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
@@ -1846,6 +1847,7 @@ export function ModelShapeValueInput({
   placeholder = "Nama Opsi (e.g. 500ml, Oval, Bulat)",
   type,
 }: ModelShapeValueInputProps) {
+  const { fetchApi } = useApi();
   const parts = value ? value.split("|") : [];
   const name = parts[0] || "";
   const imageUrl = parts[1] || "";
@@ -1860,22 +1862,7 @@ export function ModelShapeValueInput({
 
     setIsUploading(true);
     try {
-      const CLOUDINARY_CLOUD_NAME = "do9sfnf5k";
-      const CLOUDINARY_UPLOAD_PRESET = "ml_default";
-      const cloudinaryUrl = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
-
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-
-      const res = await fetch(cloudinaryUrl, {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!res.ok) throw new Error("Gagal upload ke Cloudinary");
-
-      const data = await res.json();
+      const data = await uploadSignedMedia(fetchApi, file, "product-model-image");
       const newUrl = data.secure_url;
       onChange(`${name}|${newUrl}|${colorMaskUrl}`);
       toast.success("Gambar model berhasil diunggah!");
@@ -1893,22 +1880,7 @@ export function ModelShapeValueInput({
 
     setIsUploadingMask(true);
     try {
-      const CLOUDINARY_CLOUD_NAME = "do9sfnf5k";
-      const CLOUDINARY_UPLOAD_PRESET = "ml_default";
-      const cloudinaryUrl = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
-
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-
-      const res = await fetch(cloudinaryUrl, {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!res.ok) throw new Error("Gagal upload ke Cloudinary");
-
-      const data = await res.json();
+      const data = await uploadSignedMedia(fetchApi, file, "product-color-mask");
       const newUrl = data.secure_url;
       onChange(`${name}|${imageUrl}|${newUrl}`);
       toast.success("Mask warna berhasil diunggah!");

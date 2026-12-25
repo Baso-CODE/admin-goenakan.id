@@ -45,6 +45,7 @@ type SuccessStory = {
   titleId: string;
   titleEn?: string;
   clientName: string;
+  clients?: { id: string; name: string }[];
   heroImageUrl: string;
   createdAt: string;
 };
@@ -310,7 +311,7 @@ export default function SuccessStoryTable() {
                 <TableRow>
                   <TableHead className="w-30 pl-4">Preview</TableHead>
                   <TableHead className="min-w-50">Title (ID)</TableHead>
-                  <TableHead>Client Name</TableHead>
+                  <TableHead>Clients</TableHead>
                   <TableHead>Created Date</TableHead>
                   <TableHead className="text-right pr-4">Actions</TableHead>
                 </TableRow>
@@ -376,11 +377,17 @@ export default function SuccessStoryTable() {
 
                       {/* Client Name */}
                       <TableCell>
-                        <Badge
-                          variant="outline"
-                          className="bg-slate-50 text-slate-700">
-                          {story.clientName}
-                        </Badge>
+                        <div className="flex max-w-sm flex-wrap gap-1">
+                          {story.clients?.length ? story.clients.map((client) => (
+                            <Badge key={client.id} variant="outline" className="max-w-full whitespace-normal break-words bg-slate-50 text-slate-700">
+                              {client.name}
+                            </Badge>
+                          )) : (
+                            <Badge variant="outline" className="max-w-full whitespace-normal break-words bg-slate-50 text-slate-700">
+                              {story.clientName}
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
 
                       {/* Date */}

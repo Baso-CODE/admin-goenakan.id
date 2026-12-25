@@ -7,7 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import SuccessStoryForm, { SuccessStoryFormValues } from "./successStoryForm";
+import SuccessStoryForm, { type ClientData, type SuccessStoryFormValues } from "./successStoryForm";
 
 type SuccessStorySubmitData = SuccessStoryFormValues & {
   heroImageUrl?: string;
@@ -29,7 +29,7 @@ export default function EditSuccessStory() {
         : undefined;
 
   const [storyData, setStoryData] = useState<
-    SuccessStorySubmitData | undefined
+    (SuccessStorySubmitData & { selectedClients?: ClientData[] }) | undefined
   >(undefined);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -82,7 +82,12 @@ export default function EditSuccessStory() {
          */
         setStoryData({
           titleId: data.titleId ?? "",
-          clientId: data.clientId ?? "",
+          clientIds: Array.isArray(data.clientIds)
+            ? data.clientIds
+            : typeof data.clientId === "string" && data.clientId ? [data.clientId] : [],
+          selectedClients: Array.isArray(data.clients)
+            ? data.clients
+            : data.clientId ? [{ id: data.clientId, name: data.clientName ?? "-" }] : [],
           sideContentHtmlId: data.sideContentHtmlId ?? "",
           mainContentHtmlId: data.mainContentHtmlId ?? "",
 
@@ -99,7 +104,7 @@ export default function EditSuccessStory() {
             : "Gagal memuat data success story.",
         );
 
-        router.push("/super-admin/content/success-stories");
+        router.push("/super-admin/content/sucess-stories");
       } finally {
         setIsLoading(false);
       }
@@ -146,7 +151,7 @@ export default function EditSuccessStory() {
        */
       const payload = {
         titleId: data.titleId,
-        clientId: data.clientId,
+        clientIds: data.clientIds,
         sideContentHtmlId: data.sideContentHtmlId || null,
         mainContentHtmlId: data.mainContentHtmlId || null,
 
@@ -210,7 +215,7 @@ export default function EditSuccessStory() {
        * ======================================
        */
       // Arahkan ke rute yang benar setelah sukses
-      router.push("/super-admin/success-stories");
+      router.push("/super-admin/content/sucess-stories");
       router.refresh();
     } catch (error) {
       console.error("❌ Update Success Story Error:", error);
@@ -263,7 +268,7 @@ export default function EditSuccessStory() {
     <div className="space-y-4 mx-auto">
       {/* Rute Link diperbarui agar konsisten */}
       <Link
-        href="/super-admin/success-stories"
+        href="/super-admin/content/sucess-stories"
         className="
           inline-flex
           items-center

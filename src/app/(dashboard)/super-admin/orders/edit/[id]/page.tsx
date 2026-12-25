@@ -1,5 +1,7 @@
 "use client";
 
+import { PotentialProductPicker, asOrderPotentialProduct } from "@/components/potential-product/potentialProductPicker";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -172,7 +174,10 @@ export default function EditOrderForm() {
         const orderData = await resOrder.json();
 
         setClients(c);
-        setProducts(p);
+        const internalProducts = orderData.products
+          .filter((item: any) => item.potentialProduct)
+          .map((item: any) => asOrderPotentialProduct(item.potentialProduct));
+        setProducts([...new Map<string, Product>([...p, ...internalProducts].map((entry: Product) => [entry.id, entry])).values()]);
         setPurchaseChannels(pc);
 
         const curData = jsonCur?.data || jsonCur || [];
@@ -305,6 +310,7 @@ export default function EditOrderForm() {
               throw new Error(`Baris ${index + 1}: Produk tidak ditemukan.`);
             }
 
+            if (product.isPotential && data.salesCategory !== "SAMPLE") throw new Error("Potential Product hanya untuk Sample Order.");
             const selector = createOrderVariantSelector(product);
 
             const selections: AttributeSelections =
@@ -909,7 +915,7 @@ export default function EditOrderForm() {
                     selectedAttrs: Record<string, string>,
                     qty: number,
                   ): Promise<void> => {
-                    if (!prod) return;
+                    if (!prod || prod.isPotential) return;
 
                     const priceField = `products.${idx}.price` as const;
 
@@ -1085,7 +1091,7 @@ export default function EditOrderForm() {
                                           Produk tidak ditemukan.
                                         </CommandEmpty>
                                         <CommandGroup>
-                                          {products.map((p) => (
+                                          {products.filter((p) => !p.isPotential).map((p) => (
                                             <CommandItem
                                               key={p.id}
                                               value={`${p.name} ${p.sku || ""}`}
@@ -1137,7 +1143,7 @@ export default function EditOrderForm() {
                                         </CommandGroup>
                                       </CommandList>
                                       <div className="border-t border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-500">
-                                        {products.length} produk tersedia
+                                        {products.filter((p) => !p.isPotential).length} produk tersedia
                                       </div>
                                     </Command>
                                   </PopoverContent>
@@ -1146,6 +1152,19 @@ export default function EditOrderForm() {
                               </FormItem>
                             )}
                           />
+                          {salesCategory === "SAMPLE" && isPending && (
+                            <PotentialProductPicker module="orders" onPick={(p) => {
+                              const product = asOrderPotentialProduct(p);
+                              setProducts((previous) => [...previous.filter((entry) => entry.id !== product.id), product]);
+                              if (product.id === currentProductId) return;
+                              manualPriceRows.current.add(rowId);
+                              form.setValue(`products.${index}.productId`, product.id, { shouldDirty: true, shouldValidate: true });
+                              form.setValue(`products.${index}.variantId`, "", { shouldDirty: true });
+                              form.setValue(`products.${index}.selectedAttributes`, {}, { shouldDirty: true });
+                              form.setValue(`products.${index}.price`, 0, { shouldDirty: true });
+                            }} />
+                          )}
+                          {selectedProduct?.isPotential && <p className="text-xs font-medium text-muted-foreground">Potential Product · Harga manual</p>}
                           {selectedProduct && (
                             <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-slate-600">
                               <span className="max-w-full break-all rounded-md border border-slate-200 bg-slate-50 px-2 py-1">
@@ -1246,7 +1265,7 @@ export default function EditOrderForm() {
                                 </div>
 
                                 {/* RESET AUTOMATIC PRICE */}
-                                {isPending && selectedProduct && (
+                                {isPending && selectedProduct && !selectedProduct.isPotential && (
                                   <button
                                     type="button"
                                     onClick={() => {

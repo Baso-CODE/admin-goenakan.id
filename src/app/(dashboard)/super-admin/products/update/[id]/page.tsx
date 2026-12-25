@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiUrl } from "@/helper/apiurl";
 import { isMockupImage } from "@/helper/mediaFilter";
 import { useApi } from "@/hooks/useApi";
+import { uploadSignedMedia } from "@/lib/signed-media-upload";
 import type { MediaAsset } from "@/components/media-library/media-library";
 import { getSession } from "next-auth/react";
 import { ModelShapeValueInput } from "../../components/AttributeSelector";
@@ -35,8 +36,6 @@ import FormUpdateVariants, {
   VariantFormValues,
 } from "../../components/update/VariantsSection";
 
-const CLOUDINARY_CLOUD_NAME = "do9sfnf5k";
-const CLOUDINARY_UPLOAD_PRESET = "ml_default";
 
 export default function EditProductPage() {
   const { fetchApi, status } = useApi();
@@ -719,41 +718,7 @@ export default function EditProductPage() {
   ): Promise<void> => {
     setIsSubmitting(true);
     try {
-      const cloudinaryUrl = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/upload`;
-      const cloudinaryFormData = new FormData();
-      cloudinaryFormData.append("file", file);
-      cloudinaryFormData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-      cloudinaryFormData.append("resource_type", "video");
-
-      const uploadData = await new Promise<any>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-
-        xhr.open("POST", cloudinaryUrl, true);
-
-        // Track Progress Upload
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
-            const percentComplete = (event.loaded / event.total) * 100;
-
-            if (onProgress) {
-              onProgress(percentComplete);
-            }
-          }
-        };
-
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve(JSON.parse(xhr.responseText));
-          } else {
-            reject(new Error(`Gagal upload ke Cloudinary: ${xhr.statusText}`));
-          }
-        };
-
-        xhr.onerror = () =>
-          reject(new Error("Network Error saat upload ke Cloudinary"));
-
-        xhr.send(cloudinaryFormData);
-      });
+      const uploadData = await uploadSignedMedia(fetchApi, file, "product-video", onProgress);
 
       const payload = {
         url: uploadData.secure_url,

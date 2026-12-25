@@ -58,6 +58,8 @@ export default function EditQuotationPage() {
         items: data.items.map((item: any) => ({
           isManualProduct: !item.productId,
           productId: item.productId || "",
+          potentialProductId: item.potentialProductId || "",
+          potentialCategoryId: item.potentialProduct?.categoryId || "",
           variantId: item.variantId || "",
           id: item.id,
           imageUrl: item.imageUrl || "",

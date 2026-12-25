@@ -1,4 +1,4 @@
-import { QuotationFormValues } from "@/app/(dashboard)/admin-invoice/quotations/components/quotationForm";
+import type { QuotationFormValues } from "@/app/(dashboard)/admin-invoice/quotations/components/quotationForm";
 
 type QuotationPayloadInput = QuotationFormValues & { notes?: any[] };
 
@@ -28,7 +28,8 @@ export const cleanQuotationPayload = (data: QuotationPayloadInput) => {
     }
 
     if (isManualProduct) {
-      // Produk manual tidak harus ada di master produk.
+      if (!item.potentialProductId && !item.potentialCategoryId) throw new Error(`Item ${itemNo}: Pilih kategori Potential Product.`);
+      // Produk manual tetap menggunakan harga transaksi.
       cleanItem.productId = null;
       cleanItem.variantId = null;
       cleanItem.selectedAttributes = {};
@@ -38,6 +39,8 @@ export const cleanQuotationPayload = (data: QuotationPayloadInput) => {
           `Item ${itemNo}: Pilih produk dari database atau aktifkan mode Manual.`,
         );
       }
+      delete cleanItem.potentialProductId;
+      delete cleanItem.potentialCategoryId;
       cleanItem.productId = selectedProductId;
       cleanItem.variantId = item.variantId || null;
     }
