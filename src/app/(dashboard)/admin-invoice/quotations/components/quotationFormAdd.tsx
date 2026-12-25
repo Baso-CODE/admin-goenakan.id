@@ -1,4 +1,6 @@
 "use client";
+
+import { PotentialQuotationFields } from "@/components/potential-product/potentialProductPicker";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import {
@@ -121,6 +123,8 @@ const quotationSchema = z.object({
         isManualProduct: z.boolean().default(false),
         imageMediaAssetId: z.string().uuid().or(z.literal("")).optional(),
         productId: z.string().optional(),
+        potentialProductId: z.string().optional(),
+        potentialCategoryId: z.string().optional(),
         variantId: z.string().optional(),
         selectedAttributes: z.record(z.string(), z.any()).optional(),
         productName: z.string().min(1, "Product name is required"),
@@ -439,6 +443,8 @@ function ItemRow({
             checked={!!isManualProduct}
             onCheckedChange={(v) => {
               form.setValue(`items.${index}.isManualProduct`, v);
+              form.setValue(`items.${index}.potentialProductId`, "");
+              form.setValue(`items.${index}.potentialCategoryId`, "");
               if (v) {
                 form.setValue(`items.${index}.productId`, "");
                 form.setValue(`items.${index}.variantId`, undefined);
@@ -457,10 +463,23 @@ function ItemRow({
         {/* Input Produk */}
         <div className="col-span-4 flex flex-col gap-2">
           {isManualProduct ? (
-            <Input
-              placeholder="Nama barang/jasa manual..."
-              className="h-10"
-              {...form.register(`items.${index}.productName`)}
+            <PotentialQuotationFields
+              name={form.watch(`items.${index}.productName`) || ""}
+              categoryId={form.watch(`items.${index}.potentialCategoryId`)}
+              selectedId={form.watch(`items.${index}.potentialProductId`)}
+              onNameChange={(name) => {
+                form.setValue(`items.${index}.productName`, name, { shouldDirty: true, shouldValidate: true });
+                form.setValue(`items.${index}.potentialProductId`, "");
+              }}
+              onCategoryChange={(categoryId) => {
+                form.setValue(`items.${index}.potentialCategoryId`, categoryId, { shouldDirty: true });
+                form.setValue(`items.${index}.potentialProductId`, "");
+              }}
+              onPick={(product) => {
+                form.setValue(`items.${index}.productName`, product.name, { shouldDirty: true, shouldValidate: true });
+                form.setValue(`items.${index}.potentialCategoryId`, product.categoryId);
+                form.setValue(`items.${index}.potentialProductId`, product.id);
+              }}
             />
           ) : (
             <div className="space-y-1">
@@ -1150,12 +1169,18 @@ export default function QuotationAddForm({
     for (const [index, item] of data.items.entries()) {
       // Produk manual tidak membutuhkan varian.
       if (item.isManualProduct) {
+        if (!item.potentialCategoryId && !item.potentialProductId) {
+          toast.error(`Item ${index + 1}: Pilih kategori atau Potential Product.`);
+          return;
+        }
         item.productId = "";
         item.variantId = undefined;
         item.selectedAttributes = {};
         continue;
       }
 
+      item.potentialProductId = undefined;
+      item.potentialCategoryId = undefined;
       const product = products.find((p) => p.id === item.productId);
 
       if (!product) {

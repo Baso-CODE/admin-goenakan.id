@@ -1,5 +1,7 @@
 "use client";
 
+import { useApi } from "@/hooks/useApi";
+import { uploadSignedMedia } from "@/lib/signed-media-upload";
 import { Button } from "@/components/ui/button";
 import {
   FormField,
@@ -10,10 +12,6 @@ import {
 import { Loader2, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { VideoDetailModalCore, VideoMeta } from "./videoDetailCore";
-
-// --- KONFIGURASI CLOUDINARY ---
-const CLOUD_NAME = "do9sfnf5k"; // Dari env Anda
-const UPLOAD_PRESET = "ml_default"; // GANTI INI DENGAN PRESET 'UNSIGNED' DARI DASHBOARD ANDA
 
 // Interface data video yang sudah matang (berisi URL)
 export interface VideoItem extends VideoMeta {
@@ -33,6 +31,7 @@ export function UploadVideos({
   label = "Video Produk",
   max = 3,
 }: UploadVideosProps) {
+  const { fetchApi } = useApi();
   const [videoItems, setVideoItems] = useState<VideoItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -83,22 +82,8 @@ export function UploadVideos({
       return null;
     }
 
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("upload_preset", UPLOAD_PRESET);
-    formData.append("resource_type", "video");
-
     try {
-      const res = await fetch(
-        `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,
-        {
-          method: "POST",
-          body: formData,
-        },
-      );
-
-      if (!res.ok) throw new Error("Gagal upload ke Cloudinary");
-      const data = await res.json();
+      const data = await uploadSignedMedia(fetchApi, file, "product-video");
 
       let optimizedUrl = data.secure_url;
       if (optimizedUrl && optimizedUrl.includes("/video/upload/")) {

@@ -164,6 +164,7 @@ export type ProductVariant = {
 };
 
 export type Product = {
+  isPotential?: boolean;
   id: string;
   sku: string;
   uom: string;
