@@ -1,7 +1,10 @@
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { DateOnlyPicker } from "@/components/ui/date-only-picker";
+import { earlierDateOnly } from "@/lib/dateOnly";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { useId } from "react";
 import {
   type AnalyticsPeriodData,
@@ -22,26 +25,26 @@ export function ComparisonDateFields({ value, onChange, disabled = false }: {
   const id = useId();
   return (
     <div className="w-full space-y-3 border-t pt-3">
-      <label htmlFor={id} className="flex items-center gap-2 text-sm font-medium">
-        <input id={id} type="checkbox" className="h-4 w-4 accent-primary" checked={value.compareEnabled}
-          disabled={disabled} onChange={event => onChange(event.target.checked
+      <div className="flex items-center gap-2">
+        <Checkbox id={id} checked={value.compareEnabled}
+          disabled={disabled} onCheckedChange={checked => onChange(checked === true
             ? {compareEnabled: true, range: "custom"}
             : {compareEnabled: false})} />
-        Compare periods
-      </label>
+        <Label htmlFor={id}>Compare periods</Label>
+      </div>
       {value.compareEnabled && (
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-full space-y-1 sm:w-[170px]">
             <label htmlFor={id + "-start"} className="text-xs font-medium text-muted-foreground">Comparison Start Date</label>
-            <Input id={id + "-start"} type="date" className="bg-background" disabled={disabled}
-              value={value.compareStartDate} max={value.compareEndDate || jakartaDate()}
-              onChange={event => onChange({compareStartDate: event.target.value})} />
+            <DateOnlyPicker id={id + "-start"} disabled={disabled}
+              value={value.compareStartDate} max={earlierDateOnly(value.compareEndDate, jakartaDate())}
+              today={jakartaDate()} onChange={date => onChange({compareStartDate: date})} />
           </div>
           <div className="w-full space-y-1 sm:w-[170px]">
             <label htmlFor={id + "-end"} className="text-xs font-medium text-muted-foreground">Comparison End Date</label>
-            <Input id={id + "-end"} type="date" className="bg-background" disabled={disabled}
+            <DateOnlyPicker id={id + "-end"} disabled={disabled}
               value={value.compareEndDate} min={value.compareStartDate || undefined} max={jakartaDate()}
-              onChange={event => onChange({compareEndDate: event.target.value})} />
+              today={jakartaDate()} onChange={date => onChange({compareEndDate: date})} />
           </div>
           <p className="text-xs text-muted-foreground">Tanggal utama dan pembanding independen, inklusif dalam WIB.</p>
         </div>

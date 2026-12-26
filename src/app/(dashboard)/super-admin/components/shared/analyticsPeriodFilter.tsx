@@ -1,7 +1,8 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateOnlyPicker } from "@/components/ui/date-only-picker";
+import { earlierDateOnly } from "@/lib/dateOnly";
 import {
   Select,
   SelectContent,
@@ -343,18 +344,12 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
                   Primary Start Date
                 </label>
 
-                <Input
+                <DateOnlyPicker
                   id="analytics-start-date"
-                  type="date"
                   value={draft.startDate}
-                  max={draft.endDate || getTodayWib()}
-                  onChange={(event) =>
-                    setDraft((previous) => ({
-                      ...previous,
-                      startDate: event.target.value,
-                    }))
-                  }
-                  className="bg-background"
+                  max={earlierDateOnly(draft.endDate, getTodayWib())}
+                  today={getTodayWib()} disabled={isLoading}
+                  onChange={date => setDraft(previous => ({ ...previous, startDate: date }))}
                 />
               </div>
 
@@ -365,19 +360,12 @@ export function AnalyticsPeriodFilter<T extends AnalyticsPeriodData>({
                   Primary End Date
                 </label>
 
-                <Input
+                <DateOnlyPicker
                   id="analytics-end-date"
-                  type="date"
                   value={draft.endDate}
-                  min={draft.startDate || undefined}
-                  max={getTodayWib()}
-                  onChange={(event) =>
-                    setDraft((previous) => ({
-                      ...previous,
-                      endDate: event.target.value,
-                    }))
-                  }
-                  className="bg-background"
+                  min={draft.startDate || undefined} max={getTodayWib()}
+                  today={getTodayWib()} disabled={isLoading}
+                  onChange={date => setDraft(previous => ({ ...previous, endDate: date }))}
                 />
               </div>
             </>

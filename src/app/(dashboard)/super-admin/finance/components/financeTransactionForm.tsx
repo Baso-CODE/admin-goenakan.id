@@ -24,6 +24,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { DateOnlyPicker } from "@/components/ui/date-only-picker";
 import {
   Select,
   SelectContent,
@@ -32,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useApi } from "@/hooks/useApi";
+import { isDateOnly } from "@/lib/dateOnly";
 
 import {
   ArrowLeftRight,
@@ -61,7 +63,7 @@ type CurrencyType = {
 
 // === SCHEMA VALIDASI ===
 const financeTransactionSchema = z.object({
-  transactionDate: z.string().min(1, { message: "Tanggal wajib diisi" }),
+  transactionDate: z.string().min(1, { message: "Tanggal wajib diisi" }).refine(isDateOnly, { message: "Tanggal tidak valid" }),
   type: z
     .enum(["INCOME", "EXPENSE"])
     .refine((val) => val !== undefined, { message: "Tipe wajib dipilih" }),
@@ -85,6 +87,7 @@ export default function FinanceTransactionForm({
   currencies = [], //  Menerima props currencies
   setCurrencies, //  Menerima setter currencies untuk fast-create
   onSubmit,
+  allowCreateCurrency = true,
   isLoading = false,
   isSubmitting = false,
 }: {
@@ -93,6 +96,7 @@ export default function FinanceTransactionForm({
   currencies?: CurrencyType[];
   setCurrencies?: React.Dispatch<React.SetStateAction<any[]>>;
   onSubmit: (data: FinanceTransactionFormValues) => void;
+  allowCreateCurrency?: boolean;
   isLoading?: boolean;
   isSubmitting?: boolean;
 }) {
@@ -182,7 +186,7 @@ export default function FinanceTransactionForm({
   };
 
   const handleSubmit = (values: FinanceTransactionFormValues) => {
-    onSubmit(values);
+    onSubmit({ ...values, method: values.method || undefined });
   };
 
   return (
@@ -220,9 +224,12 @@ export default function FinanceTransactionForm({
                       Tanggal Transaksi
                     </FormLabel>
                     <FormControl>
-                      <Input
-                        type="date"
-                        {...field}
+                      <DateOnlyPicker
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        ref={field.ref}
+                        locale="id" required clearable={false}
                         disabled={isLoading || isSubmitting}
                       />
                     </FormControl>
@@ -315,7 +322,7 @@ export default function FinanceTransactionForm({
                       disabled={isLoading || isSubmitting}
                       onValueChange={(val) => {
                         if (val === "add_new_currency") {
-                          setIsCurrencyModalOpen(true);
+                          if (allowCreateCurrency) setIsCurrencyModalOpen(true);
                         } else {
                           field.onChange(val);
                         }
@@ -332,6 +339,7 @@ export default function FinanceTransactionForm({
                             {cur.code} ({cur.symbol}) - {cur.name}
                           </SelectItem>
                         ))}
+                        {allowCreateCurrency && <>
                         <div className="h-px bg-stone-200 my-1 mx-2" />
                         <SelectItem
                           value="add_new_currency"
@@ -341,6 +349,7 @@ export default function FinanceTransactionForm({
                             Buat Currency Baru...
                           </div>
                         </SelectItem>
+                        </>}
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -361,6 +370,7 @@ export default function FinanceTransactionForm({
                     <FormControl>
                       <Input
                         type="number"
+                        step="any"
                         placeholder="Contoh: 1500000"
                         {...field}
                         disabled={isLoading || isSubmitting}

@@ -10,6 +10,7 @@ export type SidebarMenuGroup = {
   icon:
     | "orders"
     | "invoice"
+    | "finance"
     | "logistic"
     | "quotation"
     | "purchase"
@@ -67,10 +68,6 @@ export const SIDEBAR_MENU: SidebarSection[] = [
             routeUrl: "/super-admin/cashflow",
           },
           {
-            title: "Finance",
-            routeUrl: "/super-admin/finance",
-          },
-          {
             title: "Currency",
             routeUrl: "/admin-invoice/currency",
           },
@@ -119,6 +116,30 @@ export const SIDEBAR_MENU: SidebarSection[] = [
           {
             title: "Replacement Orders",
             routeUrl: "/super-admin/replacement-orders",
+          },
+        ],
+      },
+    ],
+  },
+
+  {
+    title: "Finance",
+    groups: [
+      {
+        title: "Finance Management",
+        icon: "finance",
+        children: [
+          {
+            title: "Buku Kas",
+            routeUrl: "/super-admin/finance",
+          },
+          {
+            title: "Tagihan Operasional",
+            routeUrl: "/super-admin/finance/operational-bills",
+          },
+          {
+            title: "Master Kategori",
+            routeUrl: "/super-admin/finance/categories",
           },
         ],
       },
@@ -422,3 +443,19 @@ export const SIDEBAR_MENU: SidebarSection[] = [
     ],
   },
 ];
+
+/** Among sibling links the most specific matching route is the active one.
+ *  Segment boundaries preserve /finance vs /finance-other and nested pages.
+ */
+export function getActiveSidebarChild(pathname: string, urls: readonly string[]): string | undefined {
+  let active: string | undefined;
+  let length = -1;
+  for (const url of urls) {
+    const path = url.split(/[?#]/)[0];
+    if (path && (pathname === path || pathname.startsWith(path + "/")) && path.length > length) {
+      active = url;
+      length = path.length;
+    }
+  }
+  return active;
+}

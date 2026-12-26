@@ -15,6 +15,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
+import { getActiveSidebarChild } from "@/config/sidebarMenu";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -62,7 +63,12 @@ export function NavMain({
                 <SidebarMenuSub>
                   {item.items?.map((subItem) => (
                     <SidebarMenuSubItem key={subItem.title}>
-                      <SidebarMenuSubButton asChild isActive={isCurrent(subItem.url)}>
+                      <SidebarMenuSubButton
+                        asChild
+                        isActive={getActiveSidebarChild(
+                          pathname,
+                          item.items?.map(sub => sub.url) ?? [],
+                        ) === subItem.url}>
                         <Link href={subItem.url}>
                           <span>{subItem.title}</span>
                         </Link>

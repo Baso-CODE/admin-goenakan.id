@@ -8,6 +8,7 @@ export type AdminRoute = {
   section:
     | "Dashboard"
     | "Order Management"
+    | "Finance"
     | "Database"
     | "User Management"
     | "Marketing & Content"
@@ -87,14 +88,6 @@ export const ADMIN_ROUTES: AdminRoute[] = [
     group: "Cashflow & Invoicing",
   },
   {
-    title: "Finance",
-    url: "/super-admin/finance",
-    permission: "read_finance",
-    defaultPriority: 23,
-    section: "Order Management",
-    group: "Cashflow & Invoicing",
-  },
-  {
     title: "Currency",
     url: "/admin-invoice/currency",
     permission: "read_currency",
@@ -160,6 +153,30 @@ export const ADMIN_ROUTES: AdminRoute[] = [
     defaultPriority: 51,
     section: "Order Management",
     group: "Purchase Orders",
+  },
+
+  // FINANCE — existing URLs and read permission; no new write access.
+  {
+    title: "Buku Kas",
+    url: "/super-admin/finance",
+    permission: "read_finance",
+    defaultPriority: 23,
+    section: "Finance",
+    group: "Finance Management",
+  },
+  {
+    title: "Tagihan Operasional",
+    url: "/super-admin/finance/operational-bills",
+    permission: "read_finance",
+    section: "Finance",
+    group: "Finance Management",
+  },
+  {
+    title: "Master Kategori",
+    url: "/super-admin/finance/categories",
+    permission: "read_finance",
+    section: "Finance",
+    group: "Finance Management",
   },
 
   // DATABASE
