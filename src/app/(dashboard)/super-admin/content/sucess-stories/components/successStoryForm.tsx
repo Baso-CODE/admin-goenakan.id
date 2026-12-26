@@ -32,9 +32,10 @@ import {
   Type,
   UploadCloud,
   Video,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
+import SuccessStoryClientSelector from "./successStoryClientSelector";
+import { CLIENT_SELECTION_LIMIT, decodeClientOptions, type ClientData } from "./successStoryClients";
 
 // === SKEMA VALIDASI ZOD (Hanya untuk ID) ===
 const storySchema = z.object({
@@ -43,7 +44,7 @@ const storySchema = z.object({
   media2AssetId: z.string().optional(),
   titleId: z.string().min(5, "Judul (ID) minimal 5 karakter"),
   clientIds: z.array(z.string().min(1)).min(1, "Pilih minimal satu klien")
-    .max(100, "Maksimal 100 klien")
+    .max(CLIENT_SELECTION_LIMIT, "Maksimal 100 klien")
     .refine((ids) => new Set(ids).size === ids.length, "Klien tidak boleh duplikat"),
   sideContentHtmlId: z.string().optional(),
   mainContentHtmlId: z.string().optional(),
@@ -51,10 +52,7 @@ const storySchema = z.object({
 
 export type SuccessStoryFormValues = z.infer<typeof storySchema>;
 
-export type ClientData = {
-  id: string;
-  name: string;
-};
+export type { ClientData } from "./successStoryClients";
 
 export default function SuccessStoryForm({
   initialData,
@@ -78,7 +76,7 @@ export default function SuccessStoryForm({
   isLoading?: boolean;
   isSubmitting?: boolean;
 }) {
-  const { fetchApi } = useApi();
+  const { fetchApi, status } = useApi();
 
   const { uploadFile, isUploading: isUploadingToCloudinary } =
     useCloudinaryUpload();
@@ -87,7 +85,6 @@ export default function SuccessStoryForm({
   const [loadingClients, setLoadingClients] = useState(true);
   const [clientLoadError, setClientLoadError] = useState(false);
   const [reloadClients, setReloadClients] = useState(0);
-  const [clientSearch, setClientSearch] = useState("");
 
   // === STATES UNTUK PREVIEW FILE ===
   const [previewHero, setPreviewHero] = useState<string | null>(
@@ -123,40 +120,25 @@ export default function SuccessStoryForm({
     isLoading || isSubmitting || formIsSubmitting || isUploadingToCloudinary;
 
   useEffect(() => {
-    let active = true;
+    if (status !== "authenticated") return;
+    const abort = new AbortController();
     const getClients = async () => {
       setLoadingClients(true);
       setClientLoadError(false);
       try {
-        const res = await fetchApi("/clients/order");
+        const res = await fetchApi("/clients/order", { signal: abort.signal, cache: "no-store" });
         if (!res.ok) throw new Error("Gagal memuat klien");
-        const json = await res.json();
-        const list: unknown = json.data ?? json;
-        if (!Array.isArray(list)) throw new Error("Data klien tidak valid");
-        const options = new Map<string, ClientData>();
-        for (const entry of list) {
-          if (typeof entry?.id === "string" && entry.id &&
-              typeof entry.name === "string") {
-            options.set(entry.id, { id: entry.id, name: entry.name || "-" });
-          }
-        }
-        if (active) setClients([...options.values()]);
+        const options = decodeClientOptions(await res.json());
+        if (!abort.signal.aborted) setClients(options);
       } catch {
-        if (active) setClientLoadError(true);
+        if (!abort.signal.aborted) setClientLoadError(true);
       } finally {
-        if (active) setLoadingClients(false);
+        if (!abort.signal.aborted) setLoadingClients(false);
       }
     };
     void getClients();
-    return () => { active = false; };
-  }, [fetchApi, reloadClients]);
-
-  const clientLabels = new Map(
-    [...(initialData?.selectedClients ?? []), ...clients].map((client) => [client.id, client.name]),
-  );
-  const visibleClients = clients.filter((client) =>
-    client.name.toLocaleLowerCase().includes(clientSearch.trim().toLocaleLowerCase()),
-  );
+    return () => abort.abort();
+  }, [status, fetchApi, reloadClients]);
 
   // Handler file
   const handleHeroChange = (file: File) => {
@@ -532,75 +514,18 @@ export default function SuccessStoryForm({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Pilih Klien *</FormLabel>
-                        <div className="space-y-2 rounded-md border p-3">
-                          <div className="text-xs text-muted-foreground">
-                            {field.value.length} klien dipilih (maks. 100)
-                          </div>
-                          {field.value.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5">
-                              {field.value.map((clientId, index) => (
-                                <span key={clientId} className="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted px-2 py-1 text-xs">
-                                  <span className="break-all">
-                                    {clientLabels.get(clientId) ?? "Klien tidak tersedia"}
-                                    {index === 0 ? " (utama)" : ""}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    disabled={isCurrentlySubmitting}
-                                    className="shrink-0 rounded p-0.5 hover:bg-background disabled:opacity-50"
-                                    aria-label={`Hapus ${clientLabels.get(clientId) ?? "klien"}`}
-                                    onClick={() => field.onChange(field.value.filter((id) => id !== clientId))}>
-                                    <X className="size-3.5" />
-                                  </button>
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                          <FormControl>
-                            <Input
-                              value={clientSearch}
-                              onChange={(event) => setClientSearch(event.target.value)}
-                              onBlur={field.onBlur}
-                              onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
-                              disabled={loadingClients || clientLoadError || isCurrentlySubmitting}
-                              placeholder="Cari nama klien..."
-                            />
-                          </FormControl>
-                          {loadingClients ? (
-                            <p className="text-sm text-muted-foreground">Memuat klien...</p>
-                          ) : clientLoadError ? (
-                            <div className="space-y-2">
-                              <p role="alert" className="text-sm text-destructive">Gagal memuat daftar klien. Pilihan sebelumnya tetap tersimpan.</p>
-                              <Button type="button" variant="outline" size="sm" disabled={isCurrentlySubmitting} onClick={() => setReloadClients((n) => n + 1)}>
-                                Coba lagi
-                              </Button>
-                            </div>
-                          ) : (
-                            <div role="group" aria-label="Daftar klien" className="max-h-52 overflow-y-auto rounded-md border">
-                              {visibleClients.length === 0 ? (
-                                <p className="p-3 text-sm text-muted-foreground">Klien tidak ditemukan.</p>
-                              ) : visibleClients.map((client) => {
-                                const checked = field.value.includes(client.id);
-                                return (
-                                  <label key={client.id} className="flex cursor-pointer items-start gap-2 border-b p-2.5 text-sm last:border-b-0 hover:bg-muted/50">
-                                    <input
-                                      type="checkbox"
-                                      className="mt-0.5 size-4 shrink-0 accent-primary"
-                                      checked={checked}
-                                      disabled={isCurrentlySubmitting || (!checked && field.value.length >= 100)}
-                                      onChange={(event) => field.onChange(
-                                        event.target.checked
-                                          ? [...field.value, client.id]
-                                          : field.value.filter((id) => id !== client.id),
-                                      )}
-                                    />
-                                    <span className="min-w-0 break-words">{client.name}</span>
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
+                        <SuccessStoryClientSelector
+                          value={field.value ?? []}
+                          onChange={field.onChange}
+                          onBlur={field.onBlur}
+                          triggerRef={field.ref}
+                          options={clients}
+                          initialClients={initialData?.selectedClients}
+                          loading={loadingClients}
+                          loadError={clientLoadError}
+                          onRetry={() => setReloadClients(n => n + 1)}
+                          disabled={isCurrentlySubmitting}
+                        />
                         <FormMessage />
                       </FormItem>
                     )}

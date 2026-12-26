@@ -2,7 +2,8 @@
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { DateOnlyPicker } from "@/components/ui/date-only-picker";
+import { earlierDateOnly } from "@/lib/dateOnly";
 import {
   Select,
   SelectContent,
@@ -20,7 +21,7 @@ import {
 } from "@/components/ui/table";
 import { useApi } from "@/hooks/useApi";
 import { ComparisonDateFields, PeriodComparisonTable } from "../shared/periodComparisonControls";
-import { EMPTY_COMPARISON, fetchPeriodPair, formatWibPeriod, metricSpecs, validatePeriodSelection, type PeriodSelection } from "../shared/periodComparison";
+import { EMPTY_COMPARISON, fetchPeriodPair, formatWibPeriod, jakartaDate, metricSpecs, validatePeriodSelection, type PeriodSelection } from "../shared/periodComparison";
 import type { LucideIcon } from "lucide-react";
 import {
   CalendarDays,
@@ -942,16 +943,12 @@ export default function SampleAnalyticTab() {
                 htmlFor="sample-start">
                 Primary Start Date
               </label>
-              <Input
+              <DateOnlyPicker
                 id="sample-start"
-                type="date"
                 value={draft.startDate}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    startDate: e.target.value,
-                  }))
-                }
+                max={earlierDateOnly(draft.endDate, jakartaDate())}
+                today={jakartaDate()} disabled={loading}
+                onChange={date => setDraft(previous => ({ ...previous, startDate: date }))}
               />
             </div>
             <div className="space-y-1">
@@ -960,16 +957,12 @@ export default function SampleAnalyticTab() {
                 htmlFor="sample-end">
                 Primary End Date
               </label>
-              <Input
+              <DateOnlyPicker
                 id="sample-end"
-                type="date"
                 value={draft.endDate}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    endDate: e.target.value,
-                  }))
-                }
+                min={draft.startDate || undefined} max={jakartaDate()}
+                today={jakartaDate()} disabled={loading}
+                onChange={date => setDraft(previous => ({ ...previous, endDate: date }))}
               />
             </div>
           </>

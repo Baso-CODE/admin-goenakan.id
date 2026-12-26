@@ -10,8 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DateOnlyPicker } from "@/components/ui/date-only-picker";
 import { Label } from "@/components/ui/label";
 import { useApi } from "@/hooks/useApi";
+import { dateOnlyInBounds } from "@/lib/dateOnly";
 import { blankBill, canWrite, dateLabel, decodeList, formatBillAmount, isBill, statusLabels, toForm, type Bill, type BillForm, type BillList } from "./operationalBillingModel";
 
 const endpoint = "/finance/operational-bills";
@@ -105,6 +107,10 @@ export default function OperationalBilling() {
   const save = (e: FormEvent) => {
     e.preventDefault();
     if (!editor || !(editor.row ? updateAllowed : createAllowed)) return;
+    if (!dateOnlyInBounds(editor.form.dueDate, "1000-01-01", "9999-12-31")) {
+      setMutationError("Tanggal jatuh tempo wajib valid (tahun 1000–9999).");
+      return;
+    }
     void mutate(editor.row ? endpoint + "/" + editor.row.id : endpoint, editor.row ? "PATCH" : "POST",
       editor.row ? { action: "EDIT", version: editor.row.version, bill: editor.form } : editor.form);
   };
@@ -166,7 +172,7 @@ export default function OperationalBilling() {
             {([["provider","Penyedia (contoh: Hostinger)",120],["name","Nama layanan",180],["reference","Nomor invoice / referensi resmi",120]] as const).map(([key,label,max]) => <div key={key} className="space-y-1"><Label htmlFor={"bill-"+key}>{label}</Label><Input id={"bill-"+key} required maxLength={max} value={editor.form[key]} onChange={e => change(key,e.target.value)} disabled={busy}/></div>)}
             <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1"><Label htmlFor="bill-amount">Nominal (tanpa pemisah ribuan)</Label><Input id="bill-amount" required inputMode="decimal" pattern="(0|[1-9][0-9]{0,15})([.][0-9]{1,2})?" placeholder="150000.50" value={editor.form.amount} onChange={e => change("amount",e.target.value)} disabled={busy}/></div>
               <div className="space-y-1"><Label htmlFor="bill-currency">Mata uang</Label><select id="bill-currency" className={selectClass} required value={editor.form.currencyCode} onChange={e => change("currencyCode",e.target.value)} disabled={busy}><option value="" disabled>Pilih mata uang</option>{list?.currencies.map(c => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}</select></div></div>
-            <div className="space-y-1"><Label htmlFor="bill-due">Tanggal jatuh tempo</Label><Input id="bill-due" type="date" required min="1000-01-01" max="9999-12-31" value={editor.form.dueDate} onChange={e => change("dueDate",e.target.value)} disabled={busy}/></div>
+            <div className="space-y-1"><Label htmlFor="bill-due">Tanggal jatuh tempo</Label><DateOnlyPicker id="bill-due" required clearable={false} locale="id" min="1000-01-01" max="9999-12-31" value={editor.form.dueDate} onChange={date => change("dueDate",date)} disabled={busy}/></div>
             <div className="space-y-1"><Label htmlFor="bill-note">Catatan / lokasi dokumen (opsional)</Label><Input id="bill-note" maxLength={1000} value={editor.form.note} onChange={e => change("note",e.target.value)} disabled={busy} placeholder="Jangan masukkan password atau token"/></div>
             {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}
             <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setEditor(null)}>Batal</Button><Button type="submit" disabled={busy || !(editor.row ? updateAllowed : createAllowed)}>{busy ? "Menyimpan..." : "Simpan"}</Button></div>

@@ -36,6 +36,7 @@ import {
   Truck,
   UserCircle,
   Users,
+  Wallet,
 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
@@ -47,6 +48,7 @@ import { TeamSwitcher } from "./team-switcher";
 const ICONS: Record<string, LucideIcon> = {
   orders: ListOrdered,
   invoice: FileSpreadsheet,
+  finance: Wallet,
   logistic: Truck,
   quotation: MessageSquareQuote,
   purchase: FileText,

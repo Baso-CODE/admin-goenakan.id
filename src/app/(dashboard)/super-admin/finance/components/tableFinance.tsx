@@ -16,18 +16,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
+import { canEditFinance, isMidtransReference, formatFinanceAmount } from "./financeTransactionRecovery";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import { DateOnlyPicker } from "@/components/ui/date-only-picker";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -54,7 +51,8 @@ type FinanceTransaction = {
   id: string;
   transactionDate: string;
   type: "INCOME" | "EXPENSE";
-  amount: number;
+  amount: number | string;
+  currencyCode: string;
   referenceNumber: string | null;
   description: string;
   category: { name: string; type: string };
@@ -76,17 +74,10 @@ interface FinanceExportQuery {
   type?: string;
 }
 
-// === UTILS ===
-const formatCurrency = (amount: number) => {
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    minimumFractionDigits: 0,
-  }).format(amount);
-};
-
 export default function TableFinance() {
   const { fetchApi, status } = useApi();
+  const { data: session } = useSession();
+  const editAllowed = canEditFinance(session?.user?.role, session?.user?.permissions);
 
   // === STATE ===
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
@@ -288,37 +279,14 @@ export default function TableFinance() {
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Start Date
                 </span>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant={"outline"}
-                      className={cn(
-                        "w-full justify-start text-left font-normal text-sm h-10 px-3",
-                        !startDate && "text-muted-foreground",
-                      )}>
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {startDate ? (
-                        format(new Date(startDate), "dd MMM yyyy", {
-                          locale: idLocale,
-                        })
-                      ) : (
-                        <span>Pilih Tanggal</span>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={startDate ? new Date(startDate) : undefined}
-                      onSelect={(date) => {
-                        const dateStr = date ? format(date, "yyyy-MM-dd") : "";
-                        setStartDate(dateStr);
-                        setPage(1);
-                      }}
-                      initialFocus
-                    />
-                  </PopoverContent>
-                </Popover>
+                <DateOnlyPicker
+                  aria-label="Start Date"
+                  value={startDate}
+                  max={endDate || undefined}
+                  locale="id"
+                  className="h-10"
+                  onChange={date => { setStartDate(date); setPage(1); }}
+                />
               </div>
 
               {/* End Date */}
@@ -326,37 +294,14 @@ export default function TableFinance() {
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   End Date
                 </span>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant={"outline"}
-                      className={cn(
-                        "w-full justify-start text-left font-normal text-sm h-10 px-3",
-                        !endDate && "text-muted-foreground",
-                      )}>
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {endDate ? (
-                        format(new Date(endDate), "dd MMM yyyy", {
-                          locale: idLocale,
-                        })
-                      ) : (
-                        <span>Pilih Tanggal</span>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={endDate ? new Date(endDate) : undefined}
-                      onSelect={(date) => {
-                        const dateStr = date ? format(date, "yyyy-MM-dd") : "";
-                        setEndDate(dateStr);
-                        setPage(1);
-                      }}
-                      initialFocus
-                    />
-                  </PopoverContent>
-                </Popover>
+                <DateOnlyPicker
+                  aria-label="End Date"
+                  value={endDate}
+                  min={startDate || undefined}
+                  locale="id"
+                  className="h-10"
+                  onChange={date => { setEndDate(date); setPage(1); }}
+                />
               </div>
             </div>
           </div>
@@ -479,26 +424,27 @@ export default function TableFinance() {
                             : "text-gray-900",
                         )}>
                         {tx.type === "EXPENSE" ? "- " : "+ "}
-                        {formatCurrency(tx.amount)}
+                        {formatFinanceAmount(tx.currencyCode, tx.amount)}
                       </TableCell>
                       <TableCell className="text-center">
                         <div className="flex items-center justify-center gap-2">
-                          <Link href={`/super-admin/finance/detail/${tx.id}`}>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50">
+                          <Button asChild variant="ghost" size="icon"
+                            className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50">
+                            <Link href={`/super-admin/finance/detail/${encodeURIComponent(tx.id)}`} aria-label="Lihat transaksi">
                               <Eye className="h-4 w-4" />
-                            </Button>
-                          </Link>
-                          <Link href={`/super-admin/finance/edit/${tx.id}`}>
-                            <Button
-                              variant="ghost"
-                              size="icon"
+                            </Link>
+                          </Button>
+                          {editAllowed && !isMidtransReference(tx.referenceNumber) && (
+                            <Button asChild variant="ghost" size="icon"
                               className="h-8 w-8 text-orange-600 hover:text-orange-700 hover:bg-orange-50">
-                              <Pencil className="h-4 w-4" />
+                              <Link href={`/super-admin/finance/edit/${encodeURIComponent(tx.id)}`} aria-label="Edit transaksi">
+                                <Pencil className="h-4 w-4" />
+                              </Link>
                             </Button>
-                          </Link>
+                          )}
+                          {isMidtransReference(tx.referenceNumber) && (
+                            <Badge variant="outline">Midtrans</Badge>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
