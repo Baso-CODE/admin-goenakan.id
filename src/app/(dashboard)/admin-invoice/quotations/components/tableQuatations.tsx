@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { NumberedPagination } from "@/components/ui/numbered-pagination";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -81,9 +82,8 @@ type Quotation = {
 
 type Meta = {
   page: number;
-  take: number;
+  perPage: number;
   total: number;
-  totalPage: number;
   hasNext: boolean;
   hasPrevious: boolean;
 };
@@ -642,35 +642,13 @@ export default function QuotationsTable() {
       </Card>
 
       {/* Pagination Footer */}
-      {meta && (
-        <div className="flex items-center justify-between px-2 pt-4">
-          <div className="text-xs text-muted-foreground">
-            Halaman <strong>{meta.page}</strong> dari{" "}
-            <strong>{Math.max(1, meta.totalPage)}</strong>
-            {" • "} Total <strong>{meta.total}</strong> Data
-          </div>
-
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!meta.hasPrevious || loading || isFetching}
-              onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-              className="h-8 text-xs">
-              Previous
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!meta.hasNext || loading || isFetching}
-              onClick={() => setPage((prev) => prev + 1)}
-              className="h-8 text-xs">
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      <NumberedPagination
+        meta={meta}
+        page={page}
+        onPageChange={setPage}
+        disabled={loading || isFetching}
+        label="Quotations pagination"
+      />
 
       <ConfirmDeleteDialog
         isOpen={deleteTarget !== null}

@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { NumberedPagination } from "@/components/ui/numbered-pagination";
 import {
   Popover,
   PopoverContent,
@@ -766,36 +767,13 @@ export default function TableCombinedOrder() {
         </CardContent>
       </Card>
 
-      {/* ==========================================
-    PAGINATION FOOTER
-========================================== */}
-      {meta && (
-        <div className="flex items-center justify-between px-2">
-          <div className="text-sm text-muted-foreground">
-            Showing Page <strong>{meta.page}</strong> of{" "}
-            <strong>{Math.max(1, Math.ceil(meta.total / meta.perPage))}</strong>{" "}
-            ({meta.total} items)
-          </div>
-
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!meta.hasPrevious || loading}
-              onClick={() => setPage((prev) => Math.max(1, prev - 1))}>
-              Previous
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!meta.hasNext || loading}
-              onClick={() => setPage((prev) => prev + 1)}>
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      <NumberedPagination
+        meta={meta}
+        page={page}
+        onPageChange={setPage}
+        disabled={loading || isFetching}
+        label="All Orders pagination"
+      />
 
       {/* ==========================================
     CREATE INVOICE DIALOG
