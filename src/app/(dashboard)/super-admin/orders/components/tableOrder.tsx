@@ -42,6 +42,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { NumberedPagination } from "@/components/ui/numbered-pagination";
 import {
   Popover,
   PopoverContent,
@@ -233,11 +234,11 @@ export default function TableOrder() {
   const {
     data: orderResponse,
     isLoading: loading,
+    isFetching,
     refetch: fetchOrders,
   } = useCachedApi<OrderResponse>(["orders", "sales", endpoint], endpoint, {
     staleTime: 5 * 60 * 1000,
   });
-
   // ==========================================
   // DATA UNTUK JSX
   // ==========================================
@@ -727,36 +728,13 @@ export default function TableOrder() {
           </div>
         </CardContent>
       </Card>
-      {/* Pagination Footer */}
-      {meta && (
-        <div className="flex items-center justify-between px-2">
-          <div className="text-sm text-muted-foreground">
-            Showing Page <strong>{meta.page}</strong> of{" "}
-            <strong>
-              {Math.max(1, Math.ceil(meta.total / (meta.perPage || 10)))}
-            </strong>{" "}
-            ({meta.total} total items)
-          </div>
-
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!meta.hasPrevious || loading}
-              onClick={() => setPage((prev) => Math.max(1, prev - 1))}>
-              Previous
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!meta.hasNext || loading}
-              onClick={() => setPage((prev) => prev + 1)}>
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      <NumberedPagination
+        meta={meta}
+        page={page}
+        onPageChange={setPage}
+        disabled={loading || isFetching}
+        label="Sales Orders pagination"
+      />
 
       {selectedInvoiceOrderId && (
         <InvoiceDialogWrapper

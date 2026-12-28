@@ -67,11 +67,61 @@ type Meta = {
   hasNext: boolean;
   hasPrevious: boolean;
   page: number;
-  take: number;
+  perPage: number;
   total: number;
-  totalPage: number;
 };
 
+type PageItem = number | "ellipsis";
+
+function getPageNumbers(currentPage: number, totalPages: number): PageItem[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+
+  const visible = new Set<number>([
+    1,
+    2,
+    totalPages - 1,
+    totalPages,
+    currentPage - 1,
+    currentPage,
+    currentPage + 1,
+  ]);
+
+  if (currentPage <= 3) {
+    visible.add(3);
+    visible.add(4);
+  }
+
+  if (currentPage >= totalPages - 2) {
+    visible.add(totalPages - 2);
+    visible.add(totalPages - 3);
+  }
+
+  const sorted = [...visible]
+    .filter((page) => page >= 1 && page <= totalPages)
+    .sort((a, b) => a - b);
+
+  const result: PageItem[] = [];
+
+  sorted.forEach((page, index) => {
+    const previous = sorted[index - 1];
+
+    if (previous !== undefined) {
+      const gap = page - previous;
+
+      if (gap === 2) {
+        result.push(previous + 1);
+      } else if (gap > 2) {
+        result.push("ellipsis");
+      }
+    }
+
+    result.push(page);
+  });
+
+  return result;
+}
 // === UTILS ===
 //  UPDATE: Buat formatter menerima parameter currencyCode secara dinamis
 const formatCurrency = (amount: number, currencyCode: string = "IDR") => {
@@ -182,6 +232,37 @@ export default function InvoicesPage() {
   const invoices: Invoice[] = invoiceResponse?.data ?? [];
 
   const meta: Meta | null = invoiceResponse?.meta ?? null;
+
+  const totalPages =
+    meta &&
+    Number.isSafeInteger(meta.total) &&
+    meta.total >= 0 &&
+    Number.isSafeInteger(meta.perPage) &&
+    meta.perPage > 0
+      ? Math.max(1, Math.ceil(meta.total / meta.perPage))
+      : null;
+
+  const pageNumbers =
+    totalPages === null
+      ? []
+      : getPageNumbers(Math.min(page, totalPages), totalPages);
+
+  const isPaginationDisabled = loading || isFetching || totalPages === null;
+
+  const goToPage = (targetPage: number) => {
+    if (
+      isPaginationDisabled ||
+      totalPages === null ||
+      !Number.isInteger(targetPage) ||
+      targetPage < 1 ||
+      targetPage > totalPages ||
+      targetPage === page
+    ) {
+      return;
+    }
+
+    setPage(targetPage);
+  };
 
   const error = queryError
     ? queryError instanceof Error
@@ -626,32 +707,81 @@ export default function InvoicesPage() {
 
       {/* Pagination Footer */}
       {meta && (
-        <div className="flex items-center justify-between px-2 pt-4">
-          <div className="text-xs text-muted-foreground">
-            Halaman <strong>{meta.page}</strong> dari{" "}
-            <strong>{Math.max(1, meta.totalPage)}</strong>
-            {" • "} Total <strong>{meta.total}</strong> Data
+        <div className="flex flex-col gap-4 border-t p-4 md:flex-row md:items-center md:justify-between">
+          <div className="text-sm text-muted-foreground">
+            Halaman{" "}
+            <span className="font-semibold text-foreground">{meta.page}</span>
+            {" dari "}
+            <span className="font-semibold text-foreground">
+              {totalPages ?? "—"}
+            </span>
+            {" • Total "}
+            <span className="font-semibold text-foreground">{meta.total}</span>
+            {" Invoice"}
           </div>
 
-          <div className="flex gap-2">
+          <nav
+            aria-label="Invoice pagination"
+            className="flex flex-wrap items-center justify-center gap-1.5">
             <Button
-              variant="outline"
+              type="button"
               size="sm"
-              disabled={!meta.hasPrevious || loading || isFetching}
-              onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-              className="h-8 text-xs">
+              variant="outline"
+              disabled={page <= 1 || !meta.hasPrevious || isPaginationDisabled}
+              onClick={() => goToPage(Math.min(page - 1, totalPages ?? 1))}
+              className="h-9 min-w-20 rounded-lg">
               Previous
             </Button>
 
+            {pageNumbers.map((item, index) => {
+              if (typeof item !== "number") {
+                return (
+                  <span
+                    key={`ellipsis-${index}`}
+                    aria-hidden="true"
+                    className="flex h-9 w-8 items-center justify-center text-sm text-muted-foreground">
+                    ...
+                  </span>
+                );
+              }
+
+              const isActive = item === page;
+
+              return (
+                <Button
+                  key={item}
+                  type="button"
+                  size="sm"
+                  variant={isActive ? "default" : "outline"}
+                  aria-label={`Page ${item}`}
+                  aria-current={isActive ? "page" : undefined}
+                  disabled={isPaginationDisabled}
+                  onClick={() => goToPage(item)}
+                  className={`h-9 min-w-9 rounded-lg px-2.5 ${
+                    isActive
+                      ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                      : "hover:border-primary/40 hover:text-primary"
+                  }`}>
+                  {item}
+                </Button>
+              );
+            })}
+
             <Button
-              variant="outline"
+              type="button"
               size="sm"
-              disabled={!meta.hasNext || loading || isFetching}
-              onClick={() => setPage((prev) => prev + 1)}
-              className="h-8 text-xs">
+              variant="outline"
+              disabled={
+                totalPages === null ||
+                page >= totalPages ||
+                !meta.hasNext ||
+                isPaginationDisabled
+              }
+              onClick={() => goToPage(page + 1)}
+              className="h-9 min-w-16 rounded-lg">
               Next
             </Button>
-          </div>
+          </nav>
         </div>
       )}
       <ConfirmDeleteDialog

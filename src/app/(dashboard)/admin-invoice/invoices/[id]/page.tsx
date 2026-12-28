@@ -967,12 +967,13 @@ export default function InvoiceDetailPage() {
 
               <div className="mt-4 flex justify-end">
                 <div className="w-full max-w-[320px] space-y-2 text-[12px]">
-                  <div className="flex justify-between gap-4 text-slate-600">
+                  {/* DIHIDE SEMENTARA */}
+                  {/* <div className="flex justify-between gap-4 text-slate-600">
                     <span>Total Order</span>
                     <span className="font-semibold">
                       {formatCurrency(orderTotal, currency)}
                     </span>
-                  </div>
+                  </div> */}
 
                   <div className="flex justify-between gap-4 border-t border-slate-300 pt-3 font-bold">
                     <span>Amount Due</span>
@@ -1060,8 +1061,10 @@ export default function InvoiceDetailPage() {
                         ? "Due: Upon delivery or completion"
                         : "Due: As per Agreement",
                   )}
-                  {outstandingBefore > 0 &&
-                    rowSummary("Previous Unpaid Invoices", outstandingBefore)}
+
+                  {/* DIHIDE SEMENTARA */}
+                  {/* {outstandingBefore > 0 &&
+                    rowSummary("Previous Unpaid Invoices", outstandingBefore)} */}
                 </div>
               </div>
             )}
